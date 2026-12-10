@@ -38,6 +38,7 @@ security:
     jwksUrl: "http://thunder.openriti.localhost:8080/oauth2/jwks"
     authorizationUrl: "http://thunder.openriti.localhost:8080/oauth2/authorize"
     tokenUrl: "http://thunder.openriti.localhost:8080/oauth2/token"
+    userinfoUrl: "http://thunder.openriti.localhost:8080/oauth2/userinfo"
 
 # Cluster Gateway TLS route for agent connections from remote planes
 clusterGateway:
