@@ -202,3 +202,18 @@ jobs:
     secrets:
       OCI_REGISTRY_USERNAME: ${{ secrets.OCI_REGISTRY_USERNAME }}
       OCI_REGISTRY_PASSWORD: ${{ secrets.OCI_REGISTRY_PASSWORD }}
+
+  # One check that reports the outcome of the pull request jobs, so branch
+  # rules can require a single name that stays the same when jobs are added
+  # or renamed. Add every new job that runs on pull requests to `needs`.
+  ci-result:
+    name: CI result
+    runs-on: ubuntu-24.04
+    # Without always() this job is skipped when a needed job fails, and a
+    # skipped required check counts as passed.
+    if: always()
+    needs: [ lint, gen-check, test, build, agent-tests, package-helm ]
+    steps:
+      - name: Fail if any needed job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
