@@ -20,6 +20,13 @@ def test_validate_time_range_normalizes_z_suffix():
     assert end == "2026-06-02T00:00:00+00:00"
 
 
+def test_validate_time_range_rejects_mixed_aware_and_naive_bounds():
+    with pytest.raises(ValueError, match="both include a timezone or both omit it"):
+        validate_time_range("2026-06-01T00:00:00Z", "2026-06-02T00:00:00")
+    with pytest.raises(ValueError, match="both include a timezone or both omit it"):
+        validate_time_range("2026-06-01T00:00:00", "2026-06-02T00:00:00Z")
+
+
 def test_validate_time_range_rejects_start_after_end():
     with pytest.raises(ValueError, match="startTime must be before endTime"):
         validate_time_range("2026-06-02T00:00:00Z", "2026-06-01T00:00:00Z")
