@@ -62,7 +62,10 @@ async def list_rca_reports(
     sort: Literal["asc", "desc"] = "desc",
     status: Literal["pending", "completed", "failed"] | None = None,
 ):
-    norm_start, norm_end = validate_time_range(start_time, end_time)
+    try:
+        norm_start, norm_end = validate_time_range(start_time, end_time)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     scope = await resolve_project_scope(
         namespace=namespace,
