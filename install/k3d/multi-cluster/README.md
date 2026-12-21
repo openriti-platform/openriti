@@ -30,13 +30,11 @@ no need to expose Kubernetes APIs externally.
 > See [k3d-io/k3d#1449](https://github.com/k3d-io/k3d/issues/1449).
 
 > [!IMPORTANT]
-> Running all 4 clusters uses about 12 GiB of memory once everything is up. The
-> observability cluster alone uses about 6.5 GiB, most of it for the OpenSearch cluster that
-> the logs module creates (3 master nodes and 2 data nodes). Give the container runtime at
-> least 16 GiB of memory. With 12 GiB, the VM runs out of memory and the cluster APIs time out.
+> Running all 4 clusters requires at least 16 GiB of memory for the container runtime.
+> Without this, the clusters run out of memory and stop responding.
 >
 > ```bash
-> # Colima example
+> # On macOS with Colima
 > colima start --cpu 8 --memory 16
 > ```
 
