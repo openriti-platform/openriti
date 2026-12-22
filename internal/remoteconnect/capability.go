@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteconnect
@@ -17,7 +17,7 @@ var capabilitySigningMethod = jwt.SigningMethodEdDSA
 
 // CapabilityAudience is the JWT audience for remote-connect capabilities — a
 // defense-in-depth check against token reuse across unrelated JWT purposes.
-const CapabilityAudience = "openchoreo-api:remote-connect"
+const CapabilityAudience = "openriti-api:remote-connect"
 
 // ComponentRef identifies the consuming component a capability is scoped to.
 type ComponentRef struct {
@@ -38,7 +38,7 @@ type Target struct {
 
 	// AgentNamespace is the data-plane namespace of the remote-agent that serves this
 	// target — the provider's project+env namespace, so a target dials its dependency
-	// from within the dependency's own namespace. occ routes the target's streams to
+	// from within the dependency's own namespace. riti routes the target's streams to
 	// that agent, and the authorize callback refreshes that agent's liveness. Targets
 	// in different provider projects fan out to different agents.
 	AgentNamespace string `json:"agentNamespace,omitempty"`
@@ -58,10 +58,10 @@ const (
 // address: the agent reads through the Kubernetes API of its own cluster.
 //
 // Values are deliberately absent. Only the coordinates travel through the control
-// plane; the value itself is read in the data plane and returned to occ over the
+// plane; the value itself is read in the data plane and returned to riti over the
 // tunnel, so secret material never enters a control-plane response.
 type SecretGrant struct {
-	// Key is the stable identifier occ references when opening a fetch stream, in the
+	// Key is the stable identifier riti references when opening a fetch stream, in the
 	// "sec/<ref>/<output>" space produced by SecretGrantKey.
 	Key string `json:"key"`
 	// AgentNamespace is the data-plane namespace of the remote-agent that may serve this
@@ -84,7 +84,7 @@ type CapabilityClaims struct {
 	Component ComponentRef `json:"component"`
 	Env       string       `json:"env"`
 	Targets   []Target     `json:"targets"`
-	// SessionStart is when the `occ remote` session this capability belongs to first
+	// SessionStart is when the `riti remote` session this capability belongs to first
 	// resolved. Copied forward unchanged across renewals so the control plane can bound
 	// a whole session (remote_connect.max_session_seconds), not just one capability.
 	SessionStart *jwt.NumericDate `json:"sessionStart,omitempty"`
@@ -210,7 +210,7 @@ func VerifyCapabilityAllowExpired(token string, pub ed25519.PublicKey) (*Capabil
 	return claims, nil
 }
 
-// CapabilityExpiry reads a capability's expiry without verifying its signature. occ has
+// CapabilityExpiry reads a capability's expiry without verifying its signature. riti has
 // no verification key, but it still needs to tell the developer when the session ends —
 // otherwise expiry looks like the dependency going away. Never use this to make a
 // security decision; only the control plane's verified check governs access.

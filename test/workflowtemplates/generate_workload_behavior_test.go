@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package workflowtemplates
@@ -13,14 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const occStub = `#!/bin/sh
+const ritiStub = `#!/bin/sh
 args="$*"
-echo "occ $args" >> "$CALLS"
+echo "riti $args" >> "$CALLS"
 if [ "$1" = "version" ]; then
-  echo "occ-test"
+  echo "riti-test"
   exit 0
 fi
-echo "occ-cwd $(pwd -P)" >> "$CALLS"
+echo "riti-cwd $(pwd -P)" >> "$CALLS"
 out=""
 while [ "$#" -gt 0 ]; do
   if [ "$1" = "-o" ]; then
@@ -31,7 +31,7 @@ while [ "$#" -gt 0 ]; do
 done
 if [ -n "$out" ]; then
   cat > "$out" <<'YAML'
-apiVersion: openchoreo.dev/v1alpha1
+apiVersion: openriti.dev/v1alpha1
 kind: Workload
 metadata:
   name: component
@@ -70,12 +70,12 @@ JSON
     case "$*" in
       *'"true"'*)
         cat <<'JSON'
-{"metadata":{"annotations":{"openchoreo.dev/workload":"payload","openchoreo.dev/workload-from-source":"true"}}}
+{"metadata":{"annotations":{"openriti.dev/workload":"payload","openriti.dev/workload-from-source":"true"}}}
 JSON
         ;;
       *)
         cat <<'JSON'
-{"metadata":{"annotations":{"openchoreo.dev/workload":"payload","openchoreo.dev/workload-from-source":"false"}}}
+{"metadata":{"annotations":{"openriti.dev/workload":"payload","openriti.dev/workload-from-source":"false"}}}
 JSON
         ;;
     esac
@@ -172,8 +172,8 @@ func workloadReplacements(root string, appPath string, scope string) []string {
 		"{{inputs.parameters.oauth-client-secret}}", "client-secret",
 		"{{inputs.parameters.oauth-scope}}", scope,
 		"{{inputs.parameters.api-server-url}}", "https://api.example.test",
-		"/tmp/openchoreo-workload", filepath.Join(root, "workload-tmp"),
-		"/tmp/openchoreo", filepath.Join(root, "home"),
+		"/tmp/openriti-workload", filepath.Join(root, "workload-tmp"),
+		"/tmp/openriti", filepath.Join(root, "home"),
 		"/mnt/vol", filepath.Join(root, "mnt-vol"),
 		"/tools", filepath.Join(root, "tools"),
 	}
@@ -183,7 +183,7 @@ func TestGenerateWorkload_CreateFromSourceBehavior(t *testing.T) {
 	script := scriptForTemplate(t, "generate-workload.yaml", "generate-workload-cr")
 	env := envForTemplate(t, "generate-workload.yaml", "generate-workload-cr")
 	res := runScriptWithEnv(t, script, env, map[string]string{
-		"occ":  occStub,
+		"riti": ritiStub,
 		"yq":   workloadYQStub,
 		"jq":   workloadJQStub,
 		"curl": workloadCurlStub(201, false),
@@ -199,21 +199,21 @@ func TestGenerateWorkload_CreateFromSourceBehavior(t *testing.T) {
 	requireHasCall(t, res, "curl POST https://api.example.test/api/v1/namespaces/default/workloads",
 		"source-defined workload must assign RESPONSE from curl POST before reading HTTP_CODE")
 	requireScriptSuccess(t, res, "source-defined workload should be created through the workload API and annotated on the WorkflowRun")
-	requireCallContains(t, res, "occ workload create", "--descriptor workload.yaml",
-		"source workload.yaml must be passed to occ with --descriptor")
-	requireCallContains(t, res, "occ workload create", "--source-commit abcdef1234567890abcdef1234567890abcdef12",
-		"source-defined workload creation must forward the resolved commit SHA to occ")
-	requireCallContains(t, res, "occ workload create", "--source-branch main",
-		"source-defined workload creation must forward the branch to occ")
-	requireCallContains(t, res, "occ workload create", "--source-repository https://github.com/org/repo.git",
-		"source-defined workload creation must forward the repository URL to occ")
-	requireCallContains(t, res, "occ workload create", "--source-authored-at 2026-01-15T10:30:00+00:00",
-		"source-defined workload creation must forward the commit author timestamp to occ")
+	requireCallContains(t, res, "riti workload create", "--descriptor workload.yaml",
+		"source workload.yaml must be passed to riti with --descriptor")
+	requireCallContains(t, res, "riti workload create", "--source-commit abcdef1234567890abcdef1234567890abcdef12",
+		"source-defined workload creation must forward the resolved commit SHA to riti")
+	requireCallContains(t, res, "riti workload create", "--source-branch main",
+		"source-defined workload creation must forward the branch to riti")
+	requireCallContains(t, res, "riti workload create", "--source-repository https://github.com/org/repo.git",
+		"source-defined workload creation must forward the repository URL to riti")
+	requireCallContains(t, res, "riti workload create", "--source-authored-at 2026-01-15T10:30:00+00:00",
+		"source-defined workload creation must forward the commit author timestamp to riti")
 	requireHasCall(t, res, "yq -o=json del(.apiVersion) | del(.kind)",
 		"generated workload payload must strip apiVersion and kind before API submission")
 	requireHasCall(t, res, "curl-form scope=scope-a",
 		"OAuth token request must include scope when oauth-scope is configured")
-	requireCallContains(t, res, "curl-data", `"openchoreo.dev/workload-from-source":"true"`,
+	requireCallContains(t, res, "curl-data", `"openriti.dev/workload-from-source":"true"`,
 		"WorkflowRun annotation must record that the workload came from source")
 }
 
@@ -221,7 +221,7 @@ func TestGenerateWorkload_AutoGeneratedConflictMergesImageAndSource(t *testing.T
 	script := scriptForTemplate(t, "generate-workload.yaml", "generate-workload-cr")
 	env := envForTemplate(t, "generate-workload.yaml", "generate-workload-cr")
 	res := runScriptWithEnv(t, script, env, map[string]string{
-		"occ":  occStub,
+		"riti": ritiStub,
 		"yq":   workloadYQStub,
 		"jq":   workloadJQStub,
 		"curl": workloadCurlStub(409, false),
@@ -235,18 +235,18 @@ func TestGenerateWorkload_AutoGeneratedConflictMergesImageAndSource(t *testing.T
 	requireHasCall(t, res, "curl POST https://api.example.test/api/v1/namespaces/default/workloads",
 		"auto-generated workload must assign RESPONSE from curl POST before reading HTTP_CODE")
 	requireScriptSuccess(t, res, "auto-generated workload conflict should update the container image and source, and annotate the WorkflowRun")
-	requireHasCall(t, res, "occ workload create",
-		"auto-generated workload must still be generated through occ")
-	requireNoCallContains(t, res, "occ workload create", "--descriptor workload.yaml",
+	requireHasCall(t, res, "riti workload create",
+		"auto-generated workload must still be generated through riti")
+	requireNoCallContains(t, res, "riti workload create", "--descriptor workload.yaml",
 		"auto-generated workload must not pass --descriptor when workload.yaml is absent")
-	requireCallContains(t, res, "occ workload create", "--source-commit abcdef1234567890abcdef1234567890abcdef12",
-		"auto-generated workload creation must also forward the resolved commit SHA to occ")
-	requireCallContains(t, res, "occ workload create", "--source-branch main",
-		"auto-generated workload creation must forward the source branch to occ")
-	requireCallContains(t, res, "occ workload create", "--source-repository https://github.com/org/repo.git",
-		"auto-generated workload creation must forward the source repository to occ")
-	requireCallContains(t, res, "occ workload create", "--source-authored-at 2026-01-15T10:30:00+00:00",
-		"auto-generated workload creation must forward the commit author time to occ")
+	requireCallContains(t, res, "riti workload create", "--source-commit abcdef1234567890abcdef1234567890abcdef12",
+		"auto-generated workload creation must also forward the resolved commit SHA to riti")
+	requireCallContains(t, res, "riti workload create", "--source-branch main",
+		"auto-generated workload creation must forward the source branch to riti")
+	requireCallContains(t, res, "riti workload create", "--source-repository https://github.com/org/repo.git",
+		"auto-generated workload creation must forward the source repository to riti")
+	requireCallContains(t, res, "riti workload create", "--source-authored-at 2026-01-15T10:30:00+00:00",
+		"auto-generated workload creation must forward the commit author time to riti")
 	requireHasCall(t, res, "curl GET https://api.example.test/api/v1/namespaces/default/workloads/component",
 		"409 on auto-generated workload must fetch the existing workload before merge")
 	requireHasCall(t, res, "curl PUT https://api.example.test/api/v1/namespaces/default/workloads/component",
@@ -267,7 +267,7 @@ func TestGenerateWorkload_AutoGeneratedConflictMergesImageAndSource(t *testing.T
 		"409 merge must pass the new source into jq")
 	requireCallContains(t, res, "jq --arg img", ".spec.source = $src",
 		"409 merge must assign the new source onto the existing workload")
-	requireCallContains(t, res, "curl-data", `"openchoreo.dev/workload-from-source":"false"`,
+	requireCallContains(t, res, "curl-data", `"openriti.dev/workload-from-source":"false"`,
 		"WorkflowRun annotation must record that the workload was auto-generated")
 }
 
@@ -275,7 +275,7 @@ func TestGenerateWorkload_EmptyOAuthTokenFailsBeforeCreate(t *testing.T) {
 	script := scriptForTemplate(t, "generate-workload.yaml", "generate-workload-cr")
 	env := envForTemplate(t, "generate-workload.yaml", "generate-workload-cr")
 	res := runScriptWithEnv(t, script, env, map[string]string{
-		"occ":  occStub,
+		"riti": ritiStub,
 		"yq":   workloadYQStub,
 		"jq":   workloadJQStub,
 		"curl": workloadCurlStub(201, true),
@@ -323,7 +323,7 @@ func TestGenerateWorkload_AppPathOutsideRepositoryFailsBeforeCreate(t *testing.T
 			script := scriptForTemplate(t, file, "generate-workload-cr")
 			env := envForTemplate(t, file, "generate-workload-cr")
 			res := runScriptWithEnv(t, script, env, map[string]string{
-				"occ":  occStub,
+				"riti": ritiStub,
 				"yq":   workloadYQStub,
 				"jq":   workloadJQStub,
 				"curl": workloadCurlStub(201, false),
@@ -338,8 +338,8 @@ func TestGenerateWorkload_AppPathOutsideRepositoryFailsBeforeCreate(t *testing.T
 			requireScriptExitCode(t, res, 1, "an app path that resolves outside the repository must fail before workload generation")
 			requireOutputContains(t, res, "resolves outside the repository",
 				"the failure must explain that the application path resolves outside the repository")
-			requireNoCall(t, res, "occ workload create",
-				"occ must not run when the application path resolves outside the repository")
+			requireNoCall(t, res, "riti workload create",
+				"riti must not run when the application path resolves outside the repository")
 			requireNoCall(t, res, "curl",
 				"the workload API must not be called when the application path resolves outside the repository")
 		})
@@ -352,7 +352,7 @@ func TestGenerateWorkload_DescriptorSymlinkOutsideRepositoryFailsBeforeCreate(t 
 			script := scriptForTemplate(t, file, "generate-workload-cr")
 			env := envForTemplate(t, file, "generate-workload-cr")
 			res := runScriptWithEnv(t, script, env, map[string]string{
-				"occ":  occStub,
+				"riti": ritiStub,
 				"yq":   workloadYQStub,
 				"jq":   workloadJQStub,
 				"curl": workloadCurlStub(201, false),
@@ -371,8 +371,8 @@ func TestGenerateWorkload_DescriptorSymlinkOutsideRepositoryFailsBeforeCreate(t 
 			requireScriptExitCode(t, res, 1, "a workload.yaml symlink resolving outside the repository must fail before workload generation")
 			requireOutputContains(t, res, "resolves outside the repository",
 				"the failure must explain that the workload descriptor resolves outside the repository")
-			requireNoCall(t, res, "occ workload create",
-				"occ must not run when the workload descriptor resolves outside the repository")
+			requireNoCall(t, res, "riti workload create",
+				"riti must not run when the workload descriptor resolves outside the repository")
 		})
 	}
 }
@@ -383,14 +383,14 @@ func TestGenerateWorkload_SymlinkDotDotDoesNotEscapeViaCd(t *testing.T) {
 	// lands in /mnt/vol, one level above the checkout. Canonicalizing
 	// DESCRIPTOR_PATH first keeps cd inside the repo. The in-checkout descriptor
 	// read by both the guarded and vulnerable code is at source/workload.yaml;
-	// the only observable difference is the directory occ runs from, so the test
-	// asserts occ's physical working directory is the repository source.
+	// the only observable difference is the directory riti runs from, so the test
+	// asserts riti's physical working directory is the repository source.
 	for _, file := range []string{"generate-workload.yaml", "generate-workload-k3d.yaml"} {
 		t.Run(file, func(t *testing.T) {
 			script := scriptForTemplate(t, file, "generate-workload-cr")
 			env := envForTemplate(t, file, "generate-workload-cr")
 			res := runScriptWithEnv(t, script, env, map[string]string{
-				"occ":  occStub,
+				"riti": ritiStub,
 				"yq":   workloadYQStub,
 				"jq":   workloadJQStub,
 				"curl": workloadCurlStub(201, false),
@@ -411,8 +411,8 @@ func TestGenerateWorkload_SymlinkDotDotDoesNotEscapeViaCd(t *testing.T) {
 			require.NoError(t, err)
 			requireScriptSuccess(t, res,
 				"a symlinked app path with .. that canonicalizes inside the repository must still produce a workload")
-			requireCallContains(t, res, "occ-cwd", sourceDir,
-				"occ must run from the repository source directory, not an escaped directory reached by a raw cd")
+			requireCallContains(t, res, "riti-cwd", sourceDir,
+				"riti must run from the repository source directory, not an escaped directory reached by a raw cd")
 		})
 	}
 }

@@ -1,4 +1,4 @@
-apiVersion: openchoreo.dev/v1alpha1
+apiVersion: openriti.dev/v1alpha1
 kind: Resource
 metadata:
   name: snip-postgres
@@ -36,7 +36,7 @@ spec:
 
 ---
 
-apiVersion: openchoreo.dev/v1alpha1
+apiVersion: openriti.dev/v1alpha1
 kind: ResourceReleaseBinding
 metadata:
   name: snip-postgres-development
@@ -56,5 +56,5 @@ spec:
   # spec.resourceRelease intentionally unset. The Resource controller
   # generates a ResourceRelease named ${resource}-${hash}; the README's
   # follow-up step promotes this binding to that release via
-  # `occ resource promote --env development snip-postgres` or by patching
+  # `riti resource promote --env development snip-postgres` or by patching
   # this field directly.

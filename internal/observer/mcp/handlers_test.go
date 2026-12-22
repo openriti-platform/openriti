@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package mcp
@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	obsgen "github.com/openchoreo/openchoreo/internal/observer/api/gen"
-	"github.com/openchoreo/openchoreo/internal/observer/service/mocks"
-	"github.com/openchoreo/openchoreo/internal/observer/types"
+	obsgen "github.com/openriti-platform/openriti/internal/observer/api/gen"
+	"github.com/openriti-platform/openriti/internal/observer/service/mocks"
+	"github.com/openriti-platform/openriti/internal/observer/types"
 )
 
 func TestQueryComponentLogs(t *testing.T) {
@@ -150,6 +150,39 @@ func TestQueryResourceMetrics(t *testing.T) {
 		_, err := h.QueryResourceMetrics(ctx, testNamespace, "", "", "", "", false, testStartTime, testEndTime, nil)
 		require.NoError(t, err)
 	})
+}
+
+func TestResourceScopeHandlersRejectInvalidArgs(t *testing.T) {
+	ctx := context.Background()
+	queries := map[string]func(h *MCPHandler, resource, startTime string) error{
+		"logs": func(h *MCPHandler, resource, startTime string) error {
+			_, err := h.QueryResourceLogs(ctx, testNamespace, testProject, resource, testEnvironment,
+				startTime, testEndTime, "", nil, 0, "")
+			return err
+		},
+		"events": func(h *MCPHandler, resource, startTime string) error {
+			_, err := h.QueryResourceEvents(ctx, testNamespace, testProject, resource, testEnvironment,
+				startTime, testEndTime, 0, "")
+			return err
+		},
+		"metrics": func(h *MCPHandler, resource, startTime string) error {
+			_, err := h.QueryResourceScopeMetrics(ctx, testNamespace, testProject, resource, testEnvironment,
+				startTime, testEndTime, nil)
+			return err
+		},
+	}
+
+	// The default service mocks fail the test if a query reaches them.
+	for name, query := range queries {
+		t.Run(name+" rejects a blank resource", func(t *testing.T) {
+			err := query(newTestMCPHandler(t), " ", testStartTime)
+			assert.ErrorContains(t, err, "resource is required")
+		})
+		t.Run(name+" rejects an invalid start_time", func(t *testing.T) {
+			err := query(newTestMCPHandler(t), testResource, "not-rfc3339")
+			assert.ErrorContains(t, err, "invalid start_time")
+		})
+	}
 }
 
 func TestQueryHTTPMetrics(t *testing.T) {

@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteagent
@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openchoreo/openchoreo/internal/remoteconnect"
+	"github.com/openriti-platform/openriti/internal/remoteconnect"
 )
 
 // testCapability is the capability the agent tests present on their streams. Its value
@@ -136,7 +136,7 @@ func (f *fakeHeartbeater) heartbeat(_ context.Context, capability, namespace str
 
 // The agent refreshes liveness while a live session has presented a capability the
 // control plane accepted, which keeps a paused session from being reaped once its
-// streams have gone quiet. Until then occ's own renewals keep the agent alive.
+// streams have gone quiet. Until then riti's own renewals keep the agent alive.
 func TestAgentHeartbeatsWhileSessionLive(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

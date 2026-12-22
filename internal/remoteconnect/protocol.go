@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteconnect
@@ -11,7 +11,7 @@ import (
 	"io"
 )
 
-// ProtocolVersion is the wire-protocol version of the occ <-> remote-agent tunnel. occ
+// ProtocolVersion is the wire-protocol version of the riti <-> remote-agent tunnel. riti
 // sends it in Hello and the agent requires an exact match, so a stale agent image fails
 // with "unsupported protocol version" rather than a run of authorization failures.
 const ProtocolVersion = 1
@@ -29,7 +29,7 @@ const maxMessageSize = 2 << 20 // 2 MiB
 // transport fault instead of an oversized secret.
 const MaxSecretValueSize = 1 << 20 // 1 MiB
 
-// Hello is the first message occ sends on a freshly dialed (TLS) connection, before
+// Hello is the first message riti sends on a freshly dialed (TLS) connection, before
 // yamux is layered on. It carries no capability: session admission is the TLS handshake
 // against the agent's pinned certificate, and authorization is per stream (see
 // StreamOpen).
@@ -45,7 +45,7 @@ type HelloResult struct {
 }
 
 // StreamOpen is the first message on each yamux stream. Key identifies which of the
-// capability's authorized targets to dial; occ never sends a free-form host. The
+// capability's authorized targets to dial; riti never sends a free-form host. The
 // agent resolves Key to a concrete host:port by calling the control plane's
 // authorize endpoint with the capability carried here.
 type StreamOpen struct {

@@ -13,8 +13,8 @@ GO_TARGET_PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows
 # Format: <binary_name>:<main_file_path>
 GO_BUILD_BINARIES := \
 	manager:$(PROJECT_DIR)/cmd/main.go \
-	occ:$(PROJECT_DIR)/cmd/occ/main.go \
-	openchoreo-api:$(PROJECT_DIR)/cmd/openchoreo-api/main.go \
+	riti:$(PROJECT_DIR)/cmd/riti/main.go \
+	openriti-api:$(PROJECT_DIR)/cmd/openriti-api/main.go \
 	observer:$(PROJECT_DIR)/cmd/observer/main.go \
 	event-forwarder:$(PROJECT_DIR)/cmd/event-forwarder/main.go \
 	cluster-gateway:$(PROJECT_DIR)/cmd/cluster-gateway \
@@ -26,7 +26,7 @@ GO_BUILD_BINARY_NAMES := $(foreach b,$(GO_BUILD_BINARIES),$(word 1,$(subst :, ,$
 
 GO_BUILD_OUTPUT_DIR := $(PROJECT_BIN_DIR)/dist
 
-GO_VERSION_PACKAGE := github.com/openchoreo/openchoreo/internal/version
+GO_VERSION_PACKAGE := github.com/openriti-platform/openriti/internal/version
 
 # Define link flags for the Go build
 GO_LDFLAGS_COMMON ?= -s -w
@@ -84,7 +84,7 @@ endef
 
 # Define the build target for a binary
 # This will build the binary for the current platform
-# Ex: make go.build.manager, make go.build.occ
+# Ex: make go.build.manager, make go.build.riti
 .PHONY: go.build.%
 go.build.%: ## Build a binary for the current platform. Ex: make go.build.manager
 	@if [ -z "$(filter $*,$(GO_BUILD_BINARY_NAMES))" ]; then \
@@ -97,7 +97,7 @@ go.build.%: ## Build a binary for the current platform. Ex: make go.build.manage
 go.build: $(addprefix go.build., $(GO_BUILD_BINARY_NAMES)) ## Build all binaries for the current platform.
 
 # Build the binary for the multiple platforms via cross-compilation
-# Ex: make go.build.multiarch.manager, make go.build.multiarch.occ
+# Ex: make go.build.multiarch.manager, make go.build.multiarch.riti
 .PHONY: go.build-multiarch.%
 go.build-multiarch.%: ## Build a binary for multiple platforms. Ex: make go.build-multiarch.manager
 	@if [ -z "$(filter $*,$(GO_BUILD_BINARY_NAMES))" ]; then \
@@ -116,7 +116,7 @@ go.build-multiarch: $(addprefix go.build-multiarch., $(GO_BUILD_BINARY_NAMES)) #
 #-----------------------------------------------------------------------------
 
 .PHONY: go.package.%
-go.package.%: ## Package the multi arch binaries. Ex: make go.package.occ
+go.package.%: ## Package the multi arch binaries. Ex: make go.package.riti
 	@if [ -z "$(filter $*,$(GO_BUILD_BINARY_NAMES))" ]; then \
 		$(call log_error, Invalid go package target '$*'); \
 		exit 1; \
@@ -133,7 +133,7 @@ go.package: $(addprefix go.package., $(GO_BUILD_BINARY_NAMES)) ## Package all bi
 #-----------------------------------------------------------------------------
 
 .PHONY: go.run.%
-go.run.%: ## Run the go program using go run. Ex: make go.run.occ GO_RUN_ARGS="version"
+go.run.%: ## Run the go program using go run. Ex: make go.run.riti GO_RUN_ARGS="version"
 	@if [ -z "$(filter $*,$(GO_BUILD_BINARY_NAMES))" ]; then \
 		$(call log_error, Invalid go run target '$*'); \
 		exit 1; \
@@ -143,7 +143,7 @@ go.run.%: ## Run the go program using go run. Ex: make go.run.occ GO_RUN_ARGS="v
 	$(GO) run $(MAIN_PACKAGE_PATH) $(GO_RUN_ARGS)
 
 .PHONY: go.install.%
-go.install.%: go.build.% ## Install the go program to the GOBIN directory. Ex: make go.install.occ
+go.install.%: go.build.% ## Install the go program to the GOBIN directory. Ex: make go.install.riti
 	@if [ -z "$(filter $*,$(GO_BUILD_BINARY_NAMES))" ]; then \
 		$(call log_error, Invalid go install target '$*'); \
 		exit 1; \
@@ -189,12 +189,12 @@ go.mod.lint: go.mod.tidy ## Lint go.mod file.
 
 .PHONY: openapi-codegen
 openapi-codegen: oapi-codegen ## Generate Go server and client code from OpenAPI spec.
-	@$(call log, "Generating OpenChoreo API OpenAPI models")
-	$(OAPI_CODEGEN) -config internal/openchoreo-api/api/cfg-models.yaml openapi/openchoreo-api.yaml
-	@$(call log, "Generating OpenChoreo API OpenAPI server interface")
-	$(OAPI_CODEGEN) -config internal/openchoreo-api/api/cfg-server.yaml openapi/openchoreo-api.yaml
-	@$(call log, "Generating OpenChoreo API OpenAPI client")
-	$(OAPI_CODEGEN) -config internal/openchoreo-api/api/cfg-client.yaml openapi/openchoreo-api.yaml
+	@$(call log, "Generating OpenRiti API OpenAPI models")
+	$(OAPI_CODEGEN) -config internal/openriti-api/api/cfg-models.yaml openapi/openriti-api.yaml
+	@$(call log, "Generating OpenRiti API OpenAPI server interface")
+	$(OAPI_CODEGEN) -config internal/openriti-api/api/cfg-server.yaml openapi/openriti-api.yaml
+	@$(call log, "Generating OpenRiti API OpenAPI client")
+	$(OAPI_CODEGEN) -config internal/openriti-api/api/cfg-client.yaml openapi/openriti-api.yaml
 	@$(call log, "Generating Observer OpenAPI models")
 	$(OAPI_CODEGEN) -config internal/observer/api/cfg-models.yaml openapi/observer-api.yaml
 	@$(call log, "Generating Observer OpenAPI server interface")
@@ -211,7 +211,7 @@ openapi-codegen: oapi-codegen ## Generate Go server and client code from OpenAPI
 # AUDIT_SERVICES are the API servers tools/auditgen knows how to generate for
 # — one -service value each, matching its registry (tools/auditgen/services.go).
 # Adding a third service is an entry here plus one in that registry.
-AUDIT_SERVICES ?= openchoreo-api observer
+AUDIT_SERVICES ?= openriti-api observer
 
 .PHONY: audit-gen
 audit-gen: openapi-codegen ## Regenerate every service's audit definitions table from its OpenAPI spec.
@@ -223,5 +223,5 @@ audit-gen: openapi-codegen ## Regenerate every service's audit definitions table
 
 .PHONY: mockery-gen
 mockery-gen: mockery ## Regenerate mockery mocks.
-	@$(call log, "Generating openchoreo-api service mocks")
+	@$(call log, "Generating openriti-api service mocks")
 	$(MOCKERY) --config .mockery.yaml

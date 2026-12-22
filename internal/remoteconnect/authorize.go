@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteconnect
@@ -11,7 +11,7 @@ package remoteconnect
 // the signing key on the control plane and makes per-stream authorization an online
 // check.
 type AuthorizeRequest struct {
-	// Capability is the session capability occ presented to the agent in Hello.
+	// Capability is the session capability riti presented to the agent in Hello.
 	Capability string `json:"capability"`
 	// Key identifies which of the capability's authorized targets to dial.
 	Key string `json:"key"`

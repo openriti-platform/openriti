@@ -1,4 +1,4 @@
-// Copyright 2025 The OpenChoreo Authors
+// Copyright 2025 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package v1alpha1
@@ -95,7 +95,7 @@ type ComponentTypeSpec struct {
 
 	// AllowedEndpoints declares which EndpointType or ClusterEndpointType may
 	// expose a workload endpoint of a Component of this type, keyed on the
-	// endpoint's protocol. Clients creating a Component (portal, occ, GitOps
+	// endpoint's protocol. Clients creating a Component (portal, riti, GitOps
 	// tooling) create one Endpoint per workload endpoint the developer exposes,
 	// from the entry they choose or the default entry for its protocol. If empty
 	// or omitted, no Endpoints are created for Components of this type.
@@ -233,8 +233,12 @@ type ComponentTypeTrait struct {
 	// InstanceName uniquely identifies this trait instance.
 	// Must be unique across all embedded traits in the ComponentType
 	// and must not collide with any component-level trait instance names.
+	// It must be a DNS-1123 label (lowercase letters, digits and '-', at most 63 characters),
+	// because traits use it in resource and volume names.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	InstanceName string `json:"instanceName"`
 
 	// Parameters contains trait parameter bindings.
@@ -271,8 +275,12 @@ type ClusterComponentTypeTrait struct {
 	// InstanceName uniquely identifies this trait instance.
 	// Must be unique across all embedded traits in the ClusterComponentType
 	// and must not collide with any component-level trait instance names.
+	// It must be a DNS-1123 label (lowercase letters, digits and '-', at most 63 characters),
+	// because traits use it in resource and volume names.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	InstanceName string `json:"instanceName"`
 
 	// Parameters contains trait parameter bindings.

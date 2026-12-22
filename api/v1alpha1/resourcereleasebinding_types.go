@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package v1alpha1
@@ -13,7 +13,7 @@ import (
 // in Observe mode, lists the objects the resource already runs as.
 // The Resource controller never creates or modifies ResourceReleaseBindings;
 // they are authored externally (kubectl, GitOps, API server).
-// The resourceRelease pin is advanced manually via `occ resource promote` or
+// The resourceRelease pin is advanced manually via `riti resource promote` or
 // kubectl edit.
 type ResourceReleaseBindingSpec struct {
 	// Owner identifies the resource and project this ResourceReleaseBinding belongs to.
@@ -28,7 +28,7 @@ type ResourceReleaseBindingSpec struct {
 	Environment string `json:"environment"`
 
 	// ResourceRelease is the name of the ResourceRelease pinned by this binding.
-	// The release pin is advanced manually (e.g. via `occ resource promote` or
+	// The release pin is advanced manually (e.g. via `riti resource promote` or
 	// `kubectl edit`). Unset before the first ResourceRelease is cut; the
 	// controller leaves the binding pending until set.
 	// +optional

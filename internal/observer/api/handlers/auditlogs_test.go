@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package handlers
@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	observerAuthz "github.com/openchoreo/openchoreo/internal/observer/authz"
-	"github.com/openchoreo/openchoreo/internal/observer/service"
-	servicemocks "github.com/openchoreo/openchoreo/internal/observer/service/mocks"
-	"github.com/openchoreo/openchoreo/internal/observer/types"
+	observerAuthz "github.com/openriti-platform/openriti/internal/observer/authz"
+	"github.com/openriti-platform/openriti/internal/observer/service"
+	servicemocks "github.com/openriti-platform/openriti/internal/observer/service/mocks"
+	"github.com/openriti-platform/openriti/internal/observer/types"
 )
 
 const (
@@ -70,7 +70,7 @@ func TestQueryAuditLogs_FiltersReachTheService(t *testing.T) {
 		"resource":{"namespace":["default"],"environment":["default/production"]},
 		"result":["denied"],"surface":["rest"],"operation_id":["CreateProject"],
 		"request_id":["req-1"],"event_id":["evt-1"],"source_ip":["10.42.0.7"],
-		"user_agent":["occ/1.2.0"],"includeTimeline":true,"timelineInterval":"15m"}`
+		"user_agent":["riti/1.2.0"],"includeTimeline":true,"timelineInterval":"15m"}`
 
 	rr := queryAuditLogs(t, auditLogsHandler(t, svc), body)
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
@@ -88,7 +88,7 @@ func TestQueryAuditLogs_FiltersReachTheService(t *testing.T) {
 	assert.Equal(t, []string{"req-1"}, got.RequestIDs)
 	assert.Equal(t, []string{"evt-1"}, got.EventIDs)
 	assert.Equal(t, []string{"10.42.0.7"}, got.SourceIPs)
-	assert.Equal(t, []string{"occ/1.2.0"}, got.UserAgents)
+	assert.Equal(t, []string{"riti/1.2.0"}, got.UserAgents)
 	assert.True(t, got.IncludeTimeline)
 	assert.Equal(t, "15m", got.TimelineInterval)
 }

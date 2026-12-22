@@ -1,9 +1,10 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteconnect
 
 import (
+	"net"
 	"strconv"
 	"strings"
 )
@@ -15,9 +16,9 @@ const (
 	PurposeRenew   = "renew"
 )
 
-// ResolveRequest is what occ sends to the control plane's remote-connect resolve
+// ResolveRequest is what riti sends to the control plane's remote-connect resolve
 // endpoint. It is built from the local workload.yaml: the consuming
-// component's identity plus its declared dependencies, resolved for one environment. occ
+// component's identity plus its declared dependencies, resolved for one environment. riti
 // sends the same request again to renew a live session, so a renewal runs exactly the
 // checks, target resolution and agent refresh a fresh connect runs.
 type ResolveRequest struct {
@@ -34,7 +35,7 @@ type ResolveRequest struct {
 	Purpose string `json:"purpose,omitempty"`
 
 	// SkipSecrets asks the control plane to sign no value-fetch grants, whatever the
-	// caller is authorized to read. occ sets it on a renewal (values are materialized
+	// caller is authorized to read. riti sets it on a renewal (values are materialized
 	// once at session start) and under --no-secrets.
 	//
 	// A capability carrying grants is minted with the shorter secret_ttl_seconds, so
@@ -74,12 +75,12 @@ type ResourceDep struct {
 	// FileBindings mirrors the workload's fileBindings: outputName -> the container path
 	// the app reads the value from. The referenced output is always Secret- or
 	// ConfigMap-backed (the API rejects mounting a plain value), so every entry needs a
-	// data-plane read; occ materializes each into a session-scoped file.
+	// data-plane read; riti materializes each into a session-scoped file.
 	FileBindings map[string]string `json:"fileBindings,omitempty"`
 }
 
-// ResolveResponse is the control plane's reply: how occ renders local env + connects,
-// the CP-signed capability occ presents to the remote-agents, and the set of remote-agents occ
+// ResolveResponse is the control plane's reply: how riti renders local env + connects,
+// the CP-signed capability riti presents to the remote-agents, and the set of remote-agents riti
 // dials directly. Each target names (AgentID) the remote-agent that serves it; the control
 // plane provisions one remote-agent per provider project+env data-plane namespace on resolve,
 // so a workload's dependencies fan out to one agent per provider namespace.
@@ -93,54 +94,54 @@ type ResolveResponse struct {
 	// declared addresses still contributes env while producing no target at all.
 	Resources []ResourceBindings `json:"resources,omitempty"`
 
-	// Agents maps an agent ID (the provider's data-plane namespace) to the remote-agent occ
+	// Agents maps an agent ID (the provider's data-plane namespace) to the remote-agent riti
 	// dials for the targets that name it. Each target's AgentID indexes this map. Empty
-	// when there is nothing tunnellable, in which case occ opens no tunnels.
+	// when there is nothing tunnellable, in which case riti opens no tunnels.
 	Agents map[string]AgentEndpoint `json:"agents,omitempty"`
 
-	// RenewAfterSeconds is how long occ should wait before renewing this capability. The
+	// RenewAfterSeconds is how long riti should wait before renewing this capability. The
 	// server sets it because the cadence has to beat both the capability's expiry and
 	// reaper_ttl_seconds, and only the control plane knows the latter. Zero means the
-	// server did not say, and occ falls back to a fraction of the remaining lifetime.
+	// server did not say, and riti falls back to a fraction of the remaining lifetime.
 	RenewAfterSeconds int `json:"renewAfterSeconds,omitempty"`
 }
 
-// AgentEndpoint is one remote-agent occ dials over TLS (layering yamux on top). With the
+// AgentEndpoint is one remote-agent riti dials over TLS (layering yamux on top). With the
 // shared SNI router, Endpoint is the same router address for every agent in a data plane;
 // ServerName (the agent's SNI) and CABundle (the agent's own self-signed cert) are what
 // distinguish and pin each agent.
 type AgentEndpoint struct {
-	// Endpoint is the "host:port" occ dials — the shared remote-connect SNI router.
+	// Endpoint is the "host:port" riti dials — the shared remote-connect SNI router.
 	Endpoint string `json:"endpoint"`
-	// CABundle is the PEM-encoded certificate occ pins for this agent. The agent presents
-	// its own self-signed certificate, so occ trusts exactly this bundle. Empty means use
+	// CABundle is the PEM-encoded certificate riti pins for this agent. The agent presents
+	// its own self-signed certificate, so riti trusts exactly this bundle. Empty means use
 	// system roots.
 	CABundle string `json:"caBundle,omitempty"`
-	// ServerName is the SNI occ sends (routing it to this agent at the router) and the SAN
-	// occ verifies the agent's certificate against.
+	// ServerName is the SNI riti sends (routing it to this agent at the router) and the SAN
+	// riti verifies the agent's certificate against.
 	ServerName string `json:"serverName"`
 }
 
 // ResolvedTarget is one tunnellable dependency. Key matches the capability target key
-// occ passes to OpenStream; the concrete host:port lives (signed) in the capability.
+// riti passes to OpenStream; the concrete host:port lives (signed) in the capability.
 type ResolvedTarget struct {
 	Key      string          `json:"key"`
 	Proto    string          `json:"proto"` // "tcp"
 	Endpoint *EndpointRender `json:"endpoint,omitempty"`
 	Resource *ResourceRender `json:"resource,omitempty"`
-	// AgentID indexes ResolveResponse.Agents: the remote-agent occ opens this target's
+	// AgentID indexes ResolveResponse.Agents: the remote-agent riti opens this target's
 	// streams against (the provider project+env data-plane namespace).
 	AgentID string `json:"agentID,omitempty"`
 }
 
-// EndpointRender carries what occ needs to render endpoint env against a local port.
+// EndpointRender carries what riti needs to render endpoint env against a local port.
 type EndpointRender struct {
 	Scheme   string              `json:"scheme"`
 	BasePath string              `json:"basePath,omitempty"`
 	Bindings EndpointEnvBindings `json:"bindings"`
 }
 
-// ResourceRender carries what occ needs to point one resource address's env vars at a
+// ResourceRender carries what riti needs to point one resource address's env vars at a
 // local listener. HostEnv and PortEnv name the env vars the consuming workload bound to
 // that address's host and port outputs; each is set to the local tunnel address. One of
 // these exists per declared address, so a resource with two yields two targets and each
@@ -157,7 +158,7 @@ type ResourceRender struct {
 	// did not bind that address's port output.
 	PortEnv string `json:"portEnv,omitempty"`
 
-	// RemoteAddr is the "host:port" this endpoint resolves to inside the cluster. occ
+	// RemoteAddr is the "host:port" this endpoint resolves to inside the cluster. riti
 	// replaces occurrences of it in the same resource's other bindings with the local
 	// listener address, so a composed value -- a connection URL, a driver-specific
 	// connection string -- points at the tunnel rather than an address the developer's
@@ -168,7 +169,7 @@ type ResourceRender struct {
 }
 
 // ResourceBindings is the tunnel-independent env a resource dependency contributes:
-// values the control plane resolved directly, the reference-backed bindings occ must
+// values the control plane resolved directly, the reference-backed bindings riti must
 // fetch over the tunnel, and the ones that could not be resolved at all. A resource
 // that declares no addresses contributes only this and opens no tunnel.
 type ResourceBindings struct {
@@ -177,12 +178,12 @@ type ResourceBindings struct {
 	StaticEnv map[string]string `json:"staticEnv,omitempty"`
 	// FetchEnv maps an env var name to the capability key that authorizes fetching its
 	// value from the data plane. The values are deliberately NOT in this response: they
-	// travel occ <- remote-agent over the tunnel so that secret material never passes
-	// through the control plane. occ resolves each key against the agent named by the
+	// travel riti <- remote-agent over the tunnel so that secret material never passes
+	// through the control plane. riti resolves each key against the agent named by the
 	// grant, then merges the results into the process environment.
 	FetchEnv map[string]string `json:"fetchEnv,omitempty"`
 	// FetchFile maps a container mount path to the capability key that authorizes
-	// fetching its content, mirroring the workload's fileBindings. occ writes each
+	// fetching its content, mirroring the workload's fileBindings. riti writes each
 	// value into a session-scoped directory and points the app at it.
 	FetchFile map[string]string `json:"fetchFile,omitempty"`
 	// OmittedSecretEnv lists env vars whose value could not be made available, with the
@@ -200,7 +201,7 @@ type ResourceBindings struct {
 type OmittedBinding struct {
 	Target string `json:"target"`
 	Reason string `json:"reason"`
-	// File distinguishes a mount path from an env var name, so occ can word its report
+	// File distinguishes a mount path from an env var name, so riti can word its report
 	// accurately without parsing Target.
 	File bool `json:"file,omitempty"`
 }
@@ -217,7 +218,7 @@ type Unconnectable struct {
 // part of it because two projects may each own a component of the same name — without it
 // both dependencies collapse to one key and the lookup silently returns the wrong host.
 // The release line is part of it for the same reason, as "<component>@<line>"; a
-// dependency without a line keeps the original key. occ and the control plane must
+// dependency without a line keeps the original key. riti and the control plane must
 // agree exactly, hence the shared helper.
 func EndpointTargetKey(project, component, releaseLine, endpoint string) string {
 	if releaseLine != "" {
@@ -228,7 +229,7 @@ func EndpointTargetKey(project, component, releaseLine, endpoint string) string 
 
 // ResourceTargetKey identifies one resource address's stream. The address name is part
 // of it because a resource type may declare several (a client port and a monitoring
-// port, say) and the agent resolves a stream by key alone, so each needs its own. occ
+// port, say) and the agent resolves a stream by key alone, so each needs its own. riti
 // and the control plane must agree exactly, hence the shared helper.
 func ResourceTargetKey(ref, address string) string {
 	return ResourceRefKey(ref) + "/" + address
@@ -245,7 +246,7 @@ func ResourceRefKey(ref string) string {
 // SecretGrantKey identifies one fetch of one resource output's value. It shares the
 // "<ref>" segment with ResourceRefKey so a reader sees which dependency a failed fetch
 // belongs to, but sits in its own "sec/" space: the remote-agent selects between dialing
-// and reading on this prefix, and the two spaces must never collide. occ and the
+// and reading on this prefix, and the two spaces must never collide. riti and the
 // control plane must agree exactly, hence the shared helper.
 func SecretGrantKey(ref, output string) string {
 	return "sec/" + ref + "/" + output
@@ -300,10 +301,11 @@ func ComposeAddress(scheme, host string, port int, basePath string) string {
 		sb.WriteString(scheme)
 		sb.WriteString("://")
 	}
-	sb.WriteString(host)
 	if port != 0 {
-		sb.WriteString(":")
-		sb.WriteString(strconv.Itoa(port))
+		// Brackets an IPv6 host, which would otherwise run into the port.
+		sb.WriteString(net.JoinHostPort(host, strconv.Itoa(port)))
+	} else {
+		sb.WriteString(host)
 	}
 	if basePath != "" {
 		if !strings.HasPrefix(basePath, "/") {

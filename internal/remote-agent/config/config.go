@@ -1,7 +1,7 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Package config loads the remote-agent configuration through the shared OpenChoreo
+// Package config loads the remote-agent configuration through the shared OpenRiti
 // config framework, so the agent honors the same override chain as every other
 // component: struct defaults, then a YAML file, then environment variables, then
 // explicitly-set CLI flags.
@@ -15,14 +15,14 @@ import (
 
 	"github.com/spf13/pflag"
 
-	coreconfig "github.com/openchoreo/openchoreo/internal/config"
-	"github.com/openchoreo/openchoreo/internal/logging"
-	remoteagent "github.com/openchoreo/openchoreo/internal/remote-agent"
+	coreconfig "github.com/openriti-platform/openriti/internal/config"
+	"github.com/openriti-platform/openriti/internal/logging"
+	remoteagent "github.com/openriti-platform/openriti/internal/remote-agent"
 )
 
 // EnvPrefix is the environment-variable prefix. Nesting uses a double underscore:
-// OC_REMOTE_AGENT__AGENT__LISTEN_ADDR -> agent.listen_addr.
-const EnvPrefix = "OC_REMOTE_AGENT"
+// OPENRITI_REMOTE_AGENT__AGENT__LISTEN_ADDR -> agent.listen_addr.
+const EnvPrefix = "OPENRITI_REMOTE_AGENT"
 
 // namespaceEnv is the downward-API variable the control plane injects into every
 // provisioned remote-agent Pod. It seeds agent.namespace as the lowest-priority default,
@@ -45,7 +45,7 @@ type Config struct {
 type AgentConfig struct {
 	// ListenAddr is the TCP address the TLS tunnel listener binds to.
 	ListenAddr string `koanf:"listen_addr"`
-	// TLSCertPath / TLSKeyPath are the server certificate and key presented to occ.
+	// TLSCertPath / TLSKeyPath are the server certificate and key presented to riti.
 	TLSCertPath string `koanf:"tls_cert_path"`
 	TLSKeyPath  string `koanf:"tls_key_path"`
 	// Namespace is the agent's own data-plane namespace, sent in heartbeats so the
@@ -57,7 +57,7 @@ type AgentConfig struct {
 	MaxSessions int `koanf:"max_sessions"`
 	// HandshakeTimeout bounds the Hello/HelloResult exchange.
 	HandshakeTimeout time.Duration `koanf:"handshake_timeout"`
-	// StreamOpenTimeout bounds how long occ may take to send StreamOpen.
+	// StreamOpenTimeout bounds how long riti may take to send StreamOpen.
 	StreamOpenTimeout time.Duration `koanf:"stream_open_timeout"`
 	// DialTimeout bounds dialing an upstream dependency target.
 	DialTimeout time.Duration `koanf:"dial_timeout"`
@@ -175,7 +175,7 @@ var flagMappings = map[string]string{
 // NewLoader creates a configuration loader with all sources loaded.
 // Loading priority (highest to lowest):
 //  1. CLI flags (only if explicitly set)
-//  2. Environment variables (OC_REMOTE_AGENT__AGENT__LISTEN_ADDR -> agent.listen_addr)
+//  2. Environment variables (OPENRITI_REMOTE_AGENT__AGENT__LISTEN_ADDR -> agent.listen_addr)
 //  3. Config file (YAML)
 //  4. Struct defaults
 //

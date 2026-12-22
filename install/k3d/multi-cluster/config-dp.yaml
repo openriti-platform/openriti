@@ -1,7 +1,7 @@
 apiVersion: k3d.io/v1alpha5
 kind: Simple
 metadata:
-  name: openchoreo-dp
+  name: openriti-dp
 image: rancher/k3s:v1.37.2-k3s1
 servers: 1
 agents: 0
@@ -17,7 +17,7 @@ ports:
   - port: 19443:19443
     nodeFilters:
       - loadbalancer
-  # `occ remote` SNI router. Needs remoteAgentRouter.service type NodePort with this
+  # `riti remote` SNI router. Needs remoteAgentRouter.service type NodePort with this
   # nodePort, and a matching remoteConnect.entrypointAddress on the control plane.
   # Multi-cluster also needs remoteConnect.authorizeUrl overridden (see values-cp.yaml).
   - port: 30443:30443
@@ -34,6 +34,11 @@ options:
           - server:*
       # Disable Traefik ingress controller (use kgateway instead)
       - arg: "--disable=traefik"
+        nodeFilters:
+          - server:*
+      # k3s 1.37+ installs the Gateway API CRDs itself (gateway-api-crd add-on).
+      # Disable it so the pinned upstream CRDs we apply are not in conflict.
+      - arg: "--disable=gateway-api-crd"
         nodeFilters:
           - server:*
 # Configure insecure registries for HTTP access

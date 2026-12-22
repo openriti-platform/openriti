@@ -1,4 +1,4 @@
-// Copyright 2025 The OpenChoreo Authors
+// Copyright 2025 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package v1alpha1
@@ -288,7 +288,7 @@ type WorkloadResourceDependency struct {
 
 // WorkloadSource records the VCS commit provenance of the image running in this
 // workload. Populated by the producer alongside the image (native CI's push-workload
-// step, or an external CI calling the API/occ directly) and threaded through to the
+// step, or an external CI calling the API/riti directly) and threaded through to the
 // rendered data-plane resource so Delivery Insights can compute Lead Time for Changes
 // from real deployments. Optional: DF/CFR/MTTR compute without it; Lead Time reports
 // unavailable when absent.

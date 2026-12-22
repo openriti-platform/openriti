@@ -1,4 +1,4 @@
-// Copyright 2025 The OpenChoreo Authors
+// Copyright 2025 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package v1alpha1
@@ -72,7 +72,7 @@ type RenderedReleaseSpec struct {
 	//   - If another release manages it, the release applies nothing.
 	//
 	// Listing an object also protects it. An object that the release applies while it
-	// is listed gets the label openchoreo.dev/claimed, before the apply if it exists, or
+	// is listed gets the label openriti.dev/claimed, before the apply if it exists, or
 	// right after it if the release creates it. From then on the release never deletes
 	// it, even when it is no longer listed. When the release stops applying it (it is
 	// dropped from spec.resources, the release moves to Observe mode, or the release is
@@ -137,6 +137,15 @@ type RenderedReleaseStatus struct {
 	// read from the target plane.
 	// +optional
 	ObservedResources []RenderedManifestStatus `json:"observedResources,omitempty"`
+
+	// AppliedKinds lists the kinds of objects this release may have applied to the
+	// target plane. The controller adds a kind before it applies anything of that kind,
+	// and removes it once the kind is no longer in spec.resources and none of the
+	// release's objects of that kind are left. Cleanup searches these kinds, so it finds
+	// objects that resources does not list, such as those applied by a pass that failed
+	// partway.
+	// +optional
+	AppliedKinds []AppliedKind `json:"appliedKinds,omitempty"`
 
 	// Conditions represent the latest available observations of the RenderedRelease's current state.
 	// +optional
@@ -204,6 +213,22 @@ type RenderedManifest struct {
 	// +kubebuilder:validation:Schemaless
 	// +kubebuilder:pruning:PreserveUnknownFields
 	Object *runtime.RawExtension `json:"object"`
+}
+
+// AppliedKind is a kind of object a RenderedRelease may have applied, at the API
+// version it was applied with.
+type AppliedKind struct {
+	// Group is the API group of the kind. Empty for the core group.
+	// +optional
+	Group string `json:"group,omitempty"`
+
+	// Version is the API version the objects were applied with.
+	// +kubebuilder:validation:MinLength=1
+	Version string `json:"version"`
+
+	// Kind is the kind of the objects.
+	// +kubebuilder:validation:MinLength=1
+	Kind string `json:"kind"`
 }
 
 // RenderedManifestStatus tracks a resource that was applied to, or observed on, the target plane.
