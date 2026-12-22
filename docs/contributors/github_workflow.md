@@ -6,6 +6,7 @@ upstream repository.
 
 ## Table of Contents
 
+- [Working on an Issue](#working-on-an-issue)
 - [Forking the Repository](#forking-the-repository)
 - [Cloning Your Fork](#cloning-your-fork)
 - [Configuring Upstream](#configuring-upstream)
@@ -21,6 +22,24 @@ upstream repository.
 - [FAQs](#faqs)
 
 ---
+
+## Working on an Issue
+
+Issues labelled [`good first issue`](https://github.com/openriti-platform/openriti/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee) and [`help wanted`](https://github.com/openriti-platform/openriti/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22help%20wanted%22%20no%3Aassignee) are assigned to one person before work on them starts. This way, two people don't spend time on the same fix, and everyone gets a fair chance at them.
+
+1. Comment on the issue and ask to be assigned. Tell us briefly how you plan to fix it.
+2. Wait until a maintainer assigns the issue to you.
+3. Open a pull request and link the issue with `Fixes #<issue-number>`.
+
+Please keep in mind:
+
+- If an issue is already assigned to someone else, please pick another one.
+- We close pull requests for these issues when the issue isn't assigned to the author, even when the change itself is good.
+- Good first issues are meant for a first contribution, so we assign one per person. After that, please pick a `help wanted` issue or any other open issue, and leave the good first issues for newcomers.
+- We usually assign the first person who asks.
+- If you can't continue with an issue, please leave a comment on it so that we can assign it to someone else. If there is no pull request or update for 14 days, we may unassign the issue.
+
+Other issues are open to contributions as well. Please leave a comment before you start, so that we can let you know if someone is already working on it.
 
 ## Forking the Repository
 
