@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteconnect
@@ -11,11 +11,12 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"time"
 
 	"github.com/hashicorp/yamux"
 )
 
-// TunnelClient is the occ-side endpoint of a remote-connect tunnel: it performs the
+// TunnelClient is the riti-side endpoint of a remote-connect tunnel: it performs the
 // capability handshake over a single connection to a project+env remote-agent and
 // multiplexes one stream per accepted local connection with yamux.
 type TunnelClient struct {
@@ -41,8 +42,18 @@ func (e *HandshakeRejectedError) Error() string {
 // connection (TLS in production; plain in tests) and layers a yamux client session.
 // capability is called once per stream opened on this tunnel; it must not be nil.
 func NewTunnelClient(conn net.Conn, capability func() string) (*TunnelClient, error) {
+	return newTunnelClient(context.Background(), conn, capability)
+}
+
+// newTunnelClient is NewTunnelClient with the handshake bounded by ctx's deadline, so an
+// agent that completes TLS and never answers Hello cannot hold the dial past it.
+func newTunnelClient(ctx context.Context, conn net.Conn, capability func() string) (*TunnelClient, error) {
 	if capability == nil {
 		return nil, errors.New("remoteconnect: capability provider is required")
+	}
+	deadline, bounded := ctx.Deadline()
+	if bounded {
+		_ = conn.SetDeadline(deadline)
 	}
 	if err := WriteMessage(conn, Hello{ProtocolVersion: ProtocolVersion}); err != nil {
 		return nil, fmt.Errorf("remoteconnect: send hello: %w", err)
@@ -54,9 +65,13 @@ func NewTunnelClient(conn net.Conn, capability func() string) (*TunnelClient, er
 	if !res.OK {
 		return nil, &HandshakeRejectedError{Reason: res.Error}
 	}
+	if bounded {
+		// Cleared before yamux takes the connection, so the session outlives the dial.
+		_ = conn.SetDeadline(time.Time{})
+	}
 
 	ycfg := yamux.DefaultConfig()
-	ycfg.LogOutput = io.Discard // quiet yamux; occ surfaces its own errors
+	ycfg.LogOutput = io.Discard // quiet yamux; riti surfaces its own errors
 	session, err := yamux.Client(conn, ycfg)
 	if err != nil {
 		return nil, fmt.Errorf("remoteconnect: yamux client: %w", err)
@@ -66,7 +81,7 @@ func NewTunnelClient(conn net.Conn, capability func() string) (*TunnelClient, er
 
 // DialTunnel dials the remote-agent endpoint over TLS and constructs a TunnelClient.
 // The agent presents its own self-signed certificate rather than one from a gateway
-// CA, so occ pins caBundle and verifies against serverName (a fixed SAN baked into
+// CA, so riti pins caBundle and verifies against serverName (a fixed SAN baked into
 // the cert, decoupled from the runtime L4 address, which is unknown at cert-generation
 // time). If caBundle is empty, the system roots and endpoint host are used.
 func DialTunnel(ctx context.Context, endpoint, caBundle, serverName string, capability func() string) (*TunnelClient, error) {
@@ -85,7 +100,7 @@ func DialTunnel(ctx context.Context, endpoint, caBundle, serverName string, capa
 	if err != nil {
 		return nil, fmt.Errorf("remoteconnect: dial remote-agent %s: %w", endpoint, err)
 	}
-	c, err := NewTunnelClient(conn, capability)
+	c, err := newTunnelClient(ctx, conn, capability)
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -127,7 +142,7 @@ func (c *TunnelClient) OpenStreamWith(key, capability string) (net.Conn, error) 
 //
 // The value is returned to the caller and never logged, written to disk by this package,
 // or included in an error — an error mentioning the value would put secret material into
-// occ's terminal output.
+// riti's terminal output.
 func (c *TunnelClient) Fetch(key string) ([]byte, error) {
 	if !IsSecretGrantKey(key) {
 		return nil, fmt.Errorf("remoteconnect: %q is not a value-fetch key", key)
@@ -149,6 +164,12 @@ func (c *TunnelClient) Fetch(key string) ([]byte, error) {
 		return nil, fmt.Errorf("%s", res.Error)
 	}
 	return res.Value, nil
+}
+
+// IsClosed reports whether the tunnel's session has ended, after which no stream can be
+// opened on it. A session ends when its connection drops or a keepalive goes unanswered.
+func (c *TunnelClient) IsClosed() bool {
+	return c.session.IsClosed()
 }
 
 // Close tears down the session and underlying connection.

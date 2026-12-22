@@ -1,4 +1,4 @@
-# Contributing to OpenChoreo Development
+# Contributing to OpenRiti Development
 
 ## Prerequisites
 
@@ -18,7 +18,7 @@ To verify the tool versions, run the following command:
 
 ## Getting Started
 
-The OpenChoreo project is built using the [Kubebuilder](https://book.kubebuilder.io/) framework and uses Make for build automation.
+The OpenRiti project is built using the [Kubebuilder](https://book.kubebuilder.io/) framework and uses Make for build automation.
 After cloning the repository following the [github_workflow.md](github_workflow.md), run the following command to see all the available make targets:
 
 ```sh
@@ -45,7 +45,7 @@ For a complete setup in one command:
 make k3d
 ```
 
-This will create the cluster, build all components, load images, and install OpenChoreo. This typically takes 5-15 minutes depending on your internet bandwidth.
+This will create the cluster, build all components, load images, and install OpenRiti. This typically takes 5-15 minutes depending on your internet bandwidth.
 
 #### Step-by-Step Setup
 
@@ -55,7 +55,7 @@ This will create the cluster, build all components, load images, and install Ope
    make k3d.up
    ```
 
-2. Build all OpenChoreo components:
+2. Build all OpenRiti components:
 
    ```sh
    make k3d.build
@@ -67,7 +67,7 @@ This will create the cluster, build all components, load images, and install Ope
    make k3d.load
    ```
 
-4. Install OpenChoreo (Control Plane, Data Plane, Workflow Plane, Observability Plane):
+4. Install OpenRiti (Control Plane, Data Plane, Workflow Plane, Observability Plane):
 
    ```sh
    make k3d.install
@@ -78,7 +78,7 @@ This will create the cluster, build all components, load images, and install Ope
 
 5. Configure the DataPlane resource:
 
-   OpenChoreo requires a DataPlane resource to deploy and manage workloads.
+   OpenRiti requires a DataPlane resource to deploy and manage workloads.
 
    ```sh
    make k3d.configure
@@ -92,8 +92,8 @@ This will create the cluster, build all components, load images, and install Ope
 
    Or check individual plane pods:
    ```sh
-   kubectl --context k3d-openchoreo-dev get pods -n openchoreo-control-plane
-   kubectl --context k3d-openchoreo-dev get pods -n openchoreo-data-plane
+   kubectl --context k3d-openriti-dev get pods -n openriti-control-plane
+   kubectl --context k3d-openriti-dev get pods -n openriti-data-plane
    ```
 
 7. Run controller manager locally (for development):
@@ -102,7 +102,7 @@ This will create the cluster, build all components, load images, and install Ope
 
    - First, scale down the existing controller deployment:
    ```sh
-   kubectl --context k3d-openchoreo-dev -n openchoreo-control-plane scale deployment openchoreo-controller-manager --replicas=0
+   kubectl --context k3d-openriti-dev -n openriti-control-plane scale deployment openriti-controller-manager --replicas=0
    ```
 
    - Then, run the manager with webhooks disabled:
@@ -115,11 +115,11 @@ This will create the cluster, build all components, load images, and install Ope
 
 ### Component-Specific Operations
 
-- Build specific component: `make k3d.build.<component>` (controller, openchoreo-api, observer)
-- Load specific component: `make k3d.load.<component>` (controller, openchoreo-api, observer)
+- Build specific component: `make k3d.build.<component>` (controller, openriti-api, observer)
+- Load specific component: `make k3d.load.<component>` (controller, openriti-api, observer)
 - Update specific component: `make k3d.update.<component>` (rebuild, load, and restart)
 - Upgrade specific plane: `make k3d.upgrade.<plane>` (control-plane, data-plane, workflow-plane, observability-plane)
-- View logs: `make k3d.logs.<component>` (controller, openchoreo-api, observer)
+- View logs: `make k3d.logs.<component>` (controller, openriti-api, observer)
 
 ### Cleanup
 
@@ -133,14 +133,14 @@ make k3d.down
 
 Once the cluster is running, you can access services via localhost:
 
-- **Control Plane UI/API**: http://openchoreo.localhost:8080
+- **Control Plane UI/API**: http://openriti.localhost:8080
 - **Data Plane Workloads**: http://localhost:19080 (kgateway)
 - **Workflow Plane**: Argo Workflows at http://localhost:10081, Registry at http://localhost:10082
 - **Observability**: Observer API at http://localhost:11080, OpenSearch at http://localhost:11082
 
 ### Building and Running the Binaries
 
-This project comprises multiple binaries, mainly the `manager` binary and the `occ` CLI tool.
+This project comprises multiple binaries, mainly the `manager` binary and the `riti` CLI tool.
 To build all the binaries, run:
 
 ```sh
@@ -148,7 +148,7 @@ make go.build
 ```
 
 This will produce the binaries in the `bin/dist` directory based on your OS and architecture.
-You can directly run the `manager` or `occ` binary this location to try out.
+You can directly run the `manager` or `riti` binary this location to try out.
 
 ### Incremental Development
 
@@ -159,9 +159,9 @@ Rather than using build and run the binaries every time, you can use the go run 
   make go.run.manager ENABLE_WEBHOOKS=false
   ```
 
-- Running the `occ` CLI tool:
+- Running the `riti` CLI tool:
   ```sh
-  make go.run.occ GO_RUN_ARGS="version"
+  make go.run.riti GO_RUN_ARGS="version"
   ```
   
 ### Testing
@@ -213,4 +213,4 @@ Once all changes are made and tested, you can submit a pull request by following
 ## Additional Resources
 
 - [Add New CRD Guide](adding-new-crd.md) - A guide to add new CRDs to the project.
-- [Adding New MCP Tools](adding-new-mcp-tools.md) - A guide to add new tools to the OpenChoreo MCP server.
+- [Adding New MCP Tools](adding-new-mcp-tools.md) - A guide to add new tools to the OpenRiti MCP server.

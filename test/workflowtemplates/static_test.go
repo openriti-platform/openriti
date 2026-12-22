@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package workflowtemplates
@@ -335,7 +335,7 @@ func TestBuildpackTemplates_Specifics(t *testing.T) {
 func TestPublishImage_Cloud(t *testing.T) {
 	s := scriptForTemplate(t, "publish-image.yaml", "publish-image")
 	requireContains(t, s,
-		"ttl.sh/openchoreo-builds",
+		"ttl.sh/openriti-builds",
 		"--tls-verify=true",
 		"podman load -i /mnt/vol/app-image.tar",
 		"podman tag",
@@ -377,7 +377,7 @@ func TestGenerateWorkload_SharedContract(t *testing.T) {
 		t.Run(file, func(t *testing.T) {
 			s := scriptForTemplate(t, file, "generate-workload-cr")
 			requireContains(t, s,
-				"occ workload create",
+				"riti workload create",
 				"WORKLOAD_FROM_SOURCE",          // source vs auto-generated branch
 				"del(.apiVersion)",              // YAML->JSON strip
 				"del(.kind)",                    //
@@ -386,9 +386,9 @@ func TestGenerateWorkload_SharedContract(t *testing.T) {
 				`RESPONSE=$(curl`,
 				`-X POST "${API_URL}/api/v1/namespaces/${NAMESPACE_NAME}/workloads"`,
 				`-d @"${WORKLOAD_JSON}"`,
-				"-eq 409",                 // conflict handling
-				".spec.container.image",   // image-only merge on auto-generated
-				"openchoreo.dev/workload", // WorkflowRun annotation
+				"-eq 409",               // conflict handling
+				".spec.container.image", // image-only merge on auto-generated
+				"openriti.dev/workload", // WorkflowRun annotation
 				"workload-from-source",
 				"readlink -f",
 				"resolves outside the repository",
@@ -399,7 +399,7 @@ func TestGenerateWorkload_SharedContract(t *testing.T) {
 }
 
 // TestGenerateWorkload_SourceProvenance guards the WorkloadSource wiring: the
-// occ invocation must forward the resolved commit metadata so
+// riti invocation must forward the resolved commit metadata so
 // commit/commitAuthoredAt land on the Workload without any manual flags.
 func TestGenerateWorkload_SourceProvenance(t *testing.T) {
 	for _, file := range []string{"generate-workload.yaml", "generate-workload-k3d.yaml"} {
@@ -426,7 +426,7 @@ func TestGenerateWorkload_SourceProvenance(t *testing.T) {
 				`--source-repository "${SOURCE_REPOSITORY}"`,
 				`--source-authored-at "${SOURCE_AUTHORED_AT}"`,
 			)
-			// Both the source-descriptor and default-generated occ invocations must
+			// Both the source-descriptor and default-generated riti invocations must
 			// forward every provenance flag, not just one invocation and not just the
 			// commit: dropping any one of the four silently degrades Lead Time.
 			for _, flag := range []string{
@@ -436,7 +436,7 @@ func TestGenerateWorkload_SourceProvenance(t *testing.T) {
 				`--source-authored-at "${SOURCE_AUTHORED_AT}"`,
 			} {
 				requireEqualContract(t, strings.Count(s, flag), 2,
-					"both occ workload create invocations (source-descriptor and default) must forward "+flag)
+					"both riti workload create invocations (source-descriptor and default) must forward "+flag)
 			}
 
 			// The 409 path merges into an existing Workload; provenance must travel with
@@ -475,7 +475,7 @@ func TestGenerateWorkload_K3d(t *testing.T) {
 	requireNotContains(t, s, "curl -sk", "k3d variant must not use -k")
 }
 
-// The e2e copies of generate-workload must forward a build's release line to occ, so a line's build
+// The e2e copies of generate-workload must forward a build's release line to riti, so a line's build
 // publishes the line's Workload rather than the main line's.
 func TestE2EGenerateWorkload_ForwardsReleaseLine(t *testing.T) {
 	for _, path := range []string{
@@ -497,7 +497,7 @@ func TestE2EGenerateWorkload_ForwardsReleaseLine(t *testing.T) {
 				}
 			}
 			if got := strings.Count(text, `${RELEASE_LINE:+--release-line "${RELEASE_LINE}"}`); got != 2 {
-				t.Errorf("%s: both occ workload create calls must pass --release-line, found %d", path, got)
+				t.Errorf("%s: both riti workload create calls must pass --release-line, found %d", path, got)
 			}
 		})
 	}
@@ -506,7 +506,7 @@ func TestE2EGenerateWorkload_ForwardsReleaseLine(t *testing.T) {
 // TestE2EGenerateWorkload_PathContainment guards the e2e generate-workload
 // copies: they carry metadata.name "generate-workload" (shadowing the shipped
 // template in e2e clusters) and bind-mount the descriptor directory read-write
-// into the occ container, so they must keep the same containment checks.
+// into the riti container, so they must keep the same containment checks.
 func TestE2EGenerateWorkload_PathContainment(t *testing.T) {
 	for _, tc := range []struct{ dir, file string }{
 		{"../../test/e2e/k3d/workflow-templates", "generate-workload-e2e.yaml"},

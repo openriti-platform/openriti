@@ -1,13 +1,13 @@
-# Local development with `occ remote`
+# Local development with `riti remote`
 
-`occ remote` gives application developers a fast inner loop: it resolves a workload's declared **dependencies** for an environment, opens a local TCP listener for each remote one, and drops you into a subshell whose environment variables point at those listeners — so your code runs on your machine against the environment's real upstreams.
+`riti remote` gives application developers a fast inner loop: it resolves a workload's declared **dependencies** for an environment, opens a local TCP listener for each remote one, and drops you into a subshell whose environment variables point at those listeners — so your code runs on your machine against the environment's real upstreams.
 
-This sample is self-contained: it seeds the providers in the cluster and then runs `occ remote` against two workloads that consume them. Both consumer files are `Workload`s on their own — `occ remote` reads them from disk and only looks at what they declare, so neither component has to exist in OpenChoreo and neither is deployed here.
+This sample is self-contained: it seeds the providers in the cluster and then runs `riti remote` against two workloads that consume them. Both consumer files are `Workload`s on their own — `riti remote` reads them from disk and only looks at what they declare, so neither component has to exist in OpenRiti and neither is deployed here.
 
 - **Resource dependency** — `workloads/db-api-workload.yaml` consumes a `local-dev-postgres` Resource: an in-cluster Postgres provisioned from the `postgres` ClusterResourceType that ships with the getting-started samples. Tunnelled, and its ConfigMap- and Secret-backed outputs are resolved over that tunnel.
-- **File bindings** — `db-api` also consumes a `local-dev-config-bundle` Resource, provisioned from the `config-bundle` ClusterResourceType in this directory. It publishes a settings document meant to be **mounted as a file** rather than set as an env var. It has nothing to dial, so nothing is tunnelled for it; the tunnel exists purely to read that document, which `occ remote` writes to a session directory on your machine.
+- **File bindings** — `db-api` also consumes a `local-dev-config-bundle` Resource, provisioned from the `config-bundle` ClusterResourceType in this directory. It publishes a settings document meant to be **mounted as a file** rather than set as an env var. It has nothing to dial, so nothing is tunnelled for it; the tunnel exists purely to read that document, which `riti remote` writes to a session directory on your machine.
 - **Endpoint dependency** — `workloads/web-app-workload.yaml` consumes an HTTP endpoint (`greeter-service` in the `greeter` project) and a gRPC endpoint (`grpc-greeter` in the `grpc-demo` project). The two providers live in **separate projects** to exercise cross-project dependencies. Tunnelled.
-- **Local-to-local dependency** — `web-app` also depends on `db-api`, which you are running yourself. Because both workload files are passed to the same `occ remote`, that one is wired straight to `127.0.0.1:4000` instead of being tunnelled.
+- **Local-to-local dependency** — `web-app` also depends on `db-api`, which you are running yourself. Because both workload files are passed to the same `riti remote`, that one is wired straight to `127.0.0.1:4000` instead of being tunnelled.
 
 ```
 local-development/
@@ -21,29 +21,29 @@ local-development/
 │   ├── type.yaml                                  #   the ClusterResourceType itself
 │   ├── resource.yaml
 │   └── binding-development.yaml
-└── workloads/                                     # the consumers you run with `occ remote` (Workload only)
+└── workloads/                                     # the consumers you run with `riti remote` (Workload only)
     ├── db-api-workload.yaml                       # resource deps → local-dev-postgres (env), local-dev-config-bundle (files); serves http:4000
     └── web-app-workload.yaml                      # endpoint deps → greeter, grpc-greeter, db-api
 ```
 
 ## Prerequisites
 
-- Remote-connect enabled on both planes. The k3d values files (`install/k3d/single-cluster/values-cp.yaml` and `values-dp.yaml`) already do this — router on NodePort `30443`, `entrypointAddress: 127.0.0.1:30443` — so a cluster installed the standard way needs nothing here. The chart defaults are off: elsewhere, set `openchoreoApi.config.remoteConnect.enabled` on the control plane, with an `entrypointAddress` your machine can reach, and `remoteAgentRouter.enabled` on the data plane.
-- `occ` **v1.3.0+** (the `occ remote` command), and `occ login` completed. On a k3d install the seeded developer is `developer@openchoreo.dev` / `Dev@123` (group `developers`).
+- Remote-connect enabled on both planes. The k3d values files (`install/k3d/single-cluster/values-cp.yaml` and `values-dp.yaml`) already do this — router on NodePort `30443`, `entrypointAddress: 127.0.0.1:30443` — so a cluster installed the standard way needs nothing here. The chart defaults are off: elsewhere, set `openritiApi.config.remoteConnect.enabled` on the control plane, with an `entrypointAddress` your machine can reach, and `remoteAgentRouter.enabled` on the data plane.
+- `riti` **v1.3.0+** (the `riti remote` command), and `riti login` completed. On a k3d install the seeded developer is `developer@openriti.dev` / `Dev@123` (group `developers`).
 
-No key or certificate setup is required. The capability signing key is generated by the control-plane chart, and each remote-agent's TLS cert is generated on first use and pinned by `occ`.
+No key or certificate setup is required. The capability signing key is generated by the control-plane chart, and each remote-agent's TLS cert is generated on first use and pinned by `riti`.
 
 ## What you can tunnel
 
-`occ remote` resolves **each dependency separately** and tunnels the ones your role may reach: `component:connect` covering an endpoint dependency's component, or `resource:connect` covering a resource dependency's Resource. Resolving a resource's Secret-backed output values additionally needs `resource:read-secrets` — a tunnel to a database and the credential that opens it are separate grants. A file binding is authorized by the same rule as an env binding, on the output's source and not on the binding's shape: a ConfigMap-backed file rides on `resource:connect`, a Secret-backed one needs `resource:read-secrets` too.
+`riti remote` resolves **each dependency separately** and tunnels the ones your role may reach: `component:connect` covering an endpoint dependency's component, or `resource:connect` covering a resource dependency's Resource. Resolving a resource's Secret-backed output values additionally needs `resource:read-secrets` — a tunnel to a database and the credential that opens it are separate grants. A file binding is authorized by the same rule as an env binding, on the output's source and not on the binding's shape: a ConfigMap-backed file rides on `resource:connect`, a Secret-backed one needs `resource:read-secrets` too.
 
-Nothing is checked about the component you are running. It does **not** need to exist in OpenChoreo, so you can tunnel dependencies for a component before its first deploy, and try new dependencies before committing them. Access is decided per dependency, by role — endpoint visibility governs traffic between deployed workloads and does not restrict `occ remote`.
+Nothing is checked about the component you are running. It does **not** need to exist in OpenRiti, so you can tunnel dependencies for a component before its first deploy, and try new dependencies before committing them. Access is decided per dependency, by role — endpoint visibility governs traffic between deployed workloads and does not restrict `riti remote`.
 
 Dependencies you cannot reach are listed as unavailable and the rest still tunnel. The message is deliberately the same whether the component is undeployed or your role has no access to it.
 
-A session is capped by the capability lifetime (`remoteConnect.ttlSeconds`, 30 minutes by default — or `secretTtlSeconds`, 10 minutes, when it also authorizes reading output values). Connections already open keep working, but new ones stop being accepted once it lapses and `occ remote` prints `session expired`. Exit the subshell and re-run to reconnect. Revoking a role also only takes effect at the next session, for the same reason.
+A session is capped by the capability lifetime (`remoteConnect.ttlSeconds`, 30 minutes by default — or `secretTtlSeconds`, 10 minutes, when it also authorizes reading output values). Connections already open keep working, but new ones stop being accepted once it lapses and `riti remote` prints `session expired`. Exit the subshell and re-run to reconnect. Revoking a role also only takes effect at the next session, for the same reason.
 
-One remote-agent serves every session for a project and environment, so it also caps how many it runs at once (`remoteConnect.agentMaxSessions`, 64 by default) and how fast it may ask the control plane to authorize new connections (`remoteConnect.agentAuthorizeRate` and `remoteConnect.agentAuthorizeBurst`, 20 per second with a burst of 40). Past the session cap `occ remote` refuses to start and says the agent is already serving its maximum number of sessions, so wait for a colleague's session to end or raise the cap. Past the authorize rate a single new connection is refused with `too many requests` while the rest of the session keeps working. Both limits accept 0 to mean unlimited.
+One remote-agent serves every session for a project and environment, so it also caps how many it runs at once (`remoteConnect.agentMaxSessions`, 64 by default) and how fast it may ask the control plane to authorize new connections (`remoteConnect.agentAuthorizeRate` and `remoteConnect.agentAuthorizeBurst`, 20 per second with a burst of 40). Past the session cap `riti remote` refuses to start and says the agent is already serving its maximum number of sessions, so wait for a colleague's session to end or raise the cap. Past the authorize rate a single new connection is refused with `too many requests` while the rest of the session keeps working. Both limits accept 0 to mean unlimited.
 
 ### Permissions for this sample
 
@@ -57,7 +57,7 @@ Grants are per dependency, bound to that dependency or to a scope above it (its 
 
 The built-in `developer` role grants all three actions on a stock install.
 
-See the [Local Development guide](https://openchoreo.dev/docs/next/developer-guide/local-development) for the full walkthrough.
+See the [Local Development guide](https://openriti.dev/docs/next/developer-guide/local-development) for the full walkthrough.
 
 ## 1. Seed the endpoint-dependency providers
 
@@ -90,7 +90,7 @@ kubectl patch resourcereleasebinding local-dev-postgres-development -n default \
 kubectl wait --for=condition=Ready resourcereleasebinding/local-dev-postgres-development -n default
 ```
 
-The type declares a `client` address through its `openchoreo.dev/local-dev-addresses` annotation (`client=outputs.host:outputs.port`), which is what makes this Resource tunnellable — `occ remote` opens one listener per declared address.
+The type declares a `client` address through its `openriti.dev/local-dev-addresses` annotation (`client=outputs.host:outputs.port`), which is what makes this Resource tunnellable — `riti remote` opens one listener per declared address.
 
 ## 3. Seed the file-binding provider
 
@@ -109,14 +109,14 @@ kubectl patch resourcereleasebinding local-dev-config-bundle-development -n defa
 kubectl wait --for=condition=Ready resourcereleasebinding/local-dev-config-bundle-development -n default
 ```
 
-This type declares **no** `openchoreo.dev/local-dev-addresses` annotation, because there is nothing to dial. That is not an error: a resource with no address yields no listener, and `occ remote` still opens a tunnel to the data plane to read its values.
+This type declares **no** `openriti.dev/local-dev-addresses` annotation, because there is nothing to dial. That is not an error: a resource with no address yields no listener, and `riti remote` still opens a tunnel to the data plane to read its values.
 
-## 4. Run `occ remote`
+## 4. Run `riti remote`
 
 Pass both workloads to one invocation:
 
 ```bash
-occ remote samples/local-development/workloads/db-api-workload.yaml \
+riti remote samples/local-development/workloads/db-api-workload.yaml \
   samples/local-development/workloads/web-app-workload.yaml \
   --namespace default --env development
 ```
@@ -134,7 +134,7 @@ Three of the five dependencies are tunnelled, one is cross-linked locally, and o
 | `/etc/config-bundle/settings.yaml` | `local-dev-config-bundle`, ConfigMap-backed output | a file in the session directory |
 | `APP_SETTINGS_FILE` | `local-dev-config-bundle`, plain-value output holding a mount path | rewritten to the local file above |
 
-`DB_API_URL` is the local-to-local case: `occ remote` sees that the dependency names a component it was handed a workload file for, and points the binding at where you are running it rather than at the environment. The port comes from that workload's declared endpoint (`http`, `4000`); pass `--local db-api=127.0.0.1:9000` to point it somewhere else. Exit the subshell to tear every tunnel down.
+`DB_API_URL` is the local-to-local case: `riti remote` sees that the dependency names a component it was handed a workload file for, and points the binding at where you are running it rather than at the environment. The port comes from that workload's declared endpoint (`http`, `4000`); pass `--local db-api=127.0.0.1:9000` to point it somewhere else. Exit the subshell to tear every tunnel down.
 
 `DB_NAME`, `DB_USER`, and `DB_PASSWORD` come from a different path than the rest. The `postgres` type publishes those outputs as references to a data-plane ConfigMap and Secret, so their values never reach the control plane. The remote-agent reads them **in the data plane** and returns them over the tunnel you already have open, which is why the report names each one but not its value:
 
@@ -144,35 +144,35 @@ Three of the five dependencies are tunnelled, one is cross-linked locally, and o
   res/local-dev-postgres       DB_USER resolved (value hidden)
 ```
 
-They are set in the subshell, so your app has all five bindings complete — the same five a deployed component gets wired to the ConfigMap and Secret directly. `occ remote` never prints them, and `--print-env` redacts them unless you confirm the prompt or pass `--show-secrets`, so a pasted terminal log does not leak the credential by accident. Pass `--no-secrets` to skip these reads entirely: the three are then reported as unresolved and left unset, and the tunnels still come up.
+They are set in the subshell, so your app has all five bindings complete — the same five a deployed component gets wired to the ConfigMap and Secret directly. `riti remote` never prints them, and `--print-env` redacts them unless you confirm the prompt or pass `--show-secrets`, so a pasted terminal log does not leak the credential by accident. Pass `--no-secrets` to skip these reads entirely: the three are then reported as unresolved and left unset, and the tunnels still come up.
 
 The type also publishes a `url` output — a full connection string, Secret-backed, with `host:5432` embedded in its text. This workload does not bind it, but a workload that did would get it fetched *and* re-pointed at the local listener, so the URL works from your machine rather than naming an address it cannot resolve.
 
 ## Run a command instead of a shell
 
-Put a command after `--` to run it in place of the subshell. It gets the same environment, the tunnels stay up while it runs, and `occ remote` exits with the command's exit code (128 plus the signal number when a signal ended it):
+Put a command after `--` to run it in place of the subshell. It gets the same environment, the tunnels stay up while it runs, and `riti remote` exits with the command's exit code (128 plus the signal number when a signal ended it):
 
 ```bash
-occ remote samples/local-development/workloads/db-api-workload.yaml \
+riti remote samples/local-development/workloads/db-api-workload.yaml \
   samples/local-development/workloads/web-app-workload.yaml \
   --namespace default --env development -- printenv DB_HOST DB_API_URL
 ```
 
-`printenv` prints the two values and exits, which ends the session. In your own project, put the command that starts your app there instead, such as `npm run dev`. In this form `occ remote` writes its own output to stderr, so the command's stdout carries only what the command prints.
+`printenv` prints the two values and exits, which ends the session. In your own project, put the command that starts your app there instead, such as `npm run dev`. In this form `riti remote` writes its own output to stderr, so the command's stdout carries only what the command prints.
 
-Use this form when something other than you starts the app, such as a local orchestrator like Aspire or an IDE launch configuration. In a terminal, Ctrl-C goes straight to the command. When `occ remote` itself receives SIGINT or SIGTERM, as it does when an IDE or orchestrator stops it, it sends SIGTERM to the command's process group and kills whatever is still in it after 10 seconds. The group holds the command and the processes it starts, except those that move to a group of their own, such as daemons, which `occ remote` does not stop. Anything the command leaves in the group when it exits gets the same SIGTERM and 10 seconds, because its tunnels close with the session. `occ remote` exits once this cleanup is done. On Windows, `occ remote` kills only the command, at once, and the processes it started keep running.
+Use this form when something other than you starts the app, such as a local orchestrator like Aspire or an IDE launch configuration. In a terminal, Ctrl-C goes straight to the command. When `riti remote` itself receives SIGINT or SIGTERM, as it does when an IDE or orchestrator stops it, it sends SIGTERM to the command's process group and kills whatever is still in it after 10 seconds. The group holds the command and the processes it starts, except those that move to a group of their own, such as daemons, which `riti remote` does not stop. Anything the command leaves in the group when it exits gets the same SIGTERM and 10 seconds, because its tunnels close with the session. `riti remote` exits once this cleanup is done. On Windows, `riti remote` kills only the command, at once, and the processes it started keep running.
 
 ## Hand the bindings to another tool
 
 Some tools read their configuration from a file rather than inheriting it. `--env-file` writes the bindings to a file once the tunnels are up and removes it when the session ends, so the file appearing also tells a tool the session is ready:
 
 ```bash
-occ remote samples/local-development/workloads/db-api-workload.yaml \
+riti remote samples/local-development/workloads/db-api-workload.yaml \
   samples/local-development/workloads/web-app-workload.yaml \
-  --namespace default --env development --env-file .env.occ
+  --namespace default --env development --env-file .env.riti
 ```
 
-The file uses Docker Compose `env_file` syntax unless you pass `--format json`. Only you can read it, and it holds the Secret and ConfigMap values in full, the same values the subshell gets. Pass `--no-secrets` to keep them out. If `occ remote` is killed or crashes, it cannot remove the file, so delete it yourself. `occ remote` refuses to overwrite a file it did not write, so it never deletes your own `.env`. With no command after `--`, as here, the tunnels stay open until you press Ctrl-C. Add the command that starts your app after `--`, such as `npm run dev` in your own project, and the session ends when it exits.
+The file uses Docker Compose `env_file` syntax unless you pass `--format json`. Only you can read it, and it holds the Secret and ConfigMap values in full, the same values the subshell gets. Pass `--no-secrets` to keep them out. If `riti remote` is killed or crashes, it cannot remove the file, so delete it yourself. `riti remote` refuses to overwrite a file it did not write, so it never deletes your own `.env`. With no command after `--`, as here, the tunnels stay open until you press Ctrl-C. Add the command that starts your app after `--`, such as `npm run dev` in your own project, and the session ends when it exits.
 
 To read the bindings from a program instead, print them with `--print-env --format json` or `--format dotenv`. The bindings go to stdout and everything else goes to stderr. Secret and ConfigMap values stay hidden unless you pass `--show-secrets`, and there is no prompt. The JSON also lists each tunnel with the env vars that point at it (abridged here):
 
@@ -197,17 +197,28 @@ To read the bindings from a program instead, print them with `--print-env --form
 Inside a container, `127.0.0.1` is the container itself, so the bindings above do not reach the tunnels. `--advertise-host` changes the host the bindings name, while the tunnels keep listening on `127.0.0.1`. With Docker Desktop or Colima on macOS, a container reaches your Mac's loopback through `host.docker.internal`:
 
 ```bash
-occ remote samples/local-development/workloads/db-api-workload.yaml \
+riti remote samples/local-development/workloads/db-api-workload.yaml \
   samples/local-development/workloads/web-app-workload.yaml \
   --namespace default --env development \
   --advertise-host host.docker.internal --env-file .env.containers
 ```
 
-Point the service's `env_file` in your Compose file at `.env.containers`. Every binding in the session names the advertised host, including the environment of the subshell or command. The exception is a `--local` override, which is used exactly as typed, so give it a host your container can reach, such as `--local db-api=host.docker.internal:9000`. macOS itself does not resolve `host.docker.internal`, so when the same session also feeds apps running directly on your machine, keep the default host and use the JSON `tunnels` list to re-point only the values your containers use. On Linux, a container reaches the host on the Docker bridge address rather than on loopback, so `--advertise-host` alone is not enough there.
+Point the service's `env_file` in your Compose file at `.env.containers`. Every binding in the session names the advertised host, including the environment of the subshell or command. The exception is a `--local` override, which is used exactly as typed, so give it a host your container can reach, such as `--local db-api=host.docker.internal:9000`. macOS itself does not resolve `host.docker.internal`, so when the same session also feeds apps running directly on your machine, keep the default host and use the JSON `tunnels` list to re-point only the values your containers use.
+
+On Linux, a container reaches the host on the Docker bridge address rather than on loopback, so `--advertise-host` alone is not enough there. Pass that address to `--bind` instead, usually `172.17.0.1` for Docker's default `docker0` bridge. The tunnels then listen on it and the bindings name it, so the same values work from containers and from apps on the host:
+
+```bash
+riti remote samples/local-development/workloads/db-api-workload.yaml \
+  samples/local-development/workloads/web-app-workload.yaml \
+  --namespace default --env development \
+  --bind 172.17.0.1 --env-file .env.containers
+```
+
+`DB_API_URL` then names `172.17.0.1:4000`, so `db-api` has to listen on that address too, or on every interface. Anything that can reach a non-loopback address can use the tunnels with your access, and an HTTP endpoint without its own auth is fully exposed, so `riti remote` prints a warning whenever `--bind` names one. `--bind 0.0.0.0` listens on every interface and keeps `127.0.0.1` in the bindings.
 
 ## File bindings
 
-`fileBindings` maps an output name to a **mount path** rather than an env var. A deployed component gets a volume mount; `occ remote` writes the value to a session-scoped directory instead and removes it when the session ends.
+`fileBindings` maps an output name to a **mount path** rather than an env var. A deployed component gets a volume mount; `riti remote` writes the value to a session-scoped directory instead and removes it when the session ends.
 
 ```yaml
       - ref: local-dev-config-bundle
@@ -222,9 +233,9 @@ Point the service's `env_file` in your Compose file at `.env.containers`. Every 
   APP_SETTINGS_FILE            -> /var/folders/.../etc_config-bundle_settings.yaml-52066370
 ```
 
-`APP_SETTINGS_FILE` was rewritten because its value is *exactly* a mount path `occ remote` materialized: the type publishes `settingsPath` as a plain value holding that path, and the workload file-binds `settings` to the same path. The match is whole-value only, never a substring — a path mentioned inside a larger value, say `JAVA_OPTS=-Dconfig=/etc/config-bundle/settings.yaml`, is left alone.
+`APP_SETTINGS_FILE` was rewritten because its value is *exactly* a mount path `riti remote` materialized: the type publishes `settingsPath` as a plain value holding that path, and the workload file-binds `settings` to the same path. The match is whole-value only, never a substring — a path mentioned inside a larger value, say `JAVA_OPTS=-Dconfig=/etc/config-bundle/settings.yaml`, is left alone.
 
-When no env var's value matches, the file is still written and `occ remote` names it, leaving the wiring to you:
+When no env var's value matches, the file is still written and `riti remote` names it, leaving the wiring to you:
 
 ```
   ! no env var names /etc/config-bundle/settings.yaml; point the app at /var/folders/.../etc_config-bundle_settings.yaml-52066370 yourself
@@ -232,4 +243,4 @@ When no env var's value matches, the file is still written and `occ remote` name
 
 That is the expected outcome whenever the type publishes no path output, or its path and the workload's differ by a character.
 
-See the [Local Development guide](https://openchoreo.dev/docs/next/developer-guide/local-development) for the full walkthrough and `--print-env`.
+See the [Local Development guide](https://openriti.dev/docs/next/developer-guide/local-development) for the full walkthrough and `--print-env`.

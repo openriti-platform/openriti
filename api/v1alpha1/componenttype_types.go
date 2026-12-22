@@ -1,4 +1,4 @@
-// Copyright 2025 The OpenChoreo Authors
+// Copyright 2025 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package v1alpha1
@@ -95,7 +95,7 @@ type ComponentTypeSpec struct {
 
 	// AllowedEndpoints declares which EndpointType or ClusterEndpointType may
 	// expose a workload endpoint of a Component of this type, keyed on the
-	// endpoint's protocol. Clients creating a Component (portal, occ, GitOps
+	// endpoint's protocol. Clients creating a Component (portal, riti, GitOps
 	// tooling) create one Endpoint per workload endpoint the developer exposes,
 	// from the entry they choose or the default entry for its protocol. If empty
 	// or omitted, no Endpoints are created for Components of this type.

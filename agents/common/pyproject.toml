@@ -1,7 +1,7 @@
 [project]
 name = "common"
 version = "0.1.0"
-description = "Shared infrastructure for the OpenChoreo Python agent services"
+description = "Shared infrastructure for the OpenRiti Python agent services"
 requires-python = ">=3.14"
 dependencies = [
     "authlib>=1.9.10",
@@ -12,7 +12,7 @@ dependencies = [
     "pydantic>=2.14.0",
     "pydantic-settings>=2.14.2",
     "pyjwt[crypto]>=2.15.1",
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.4",
 ]
 
 [tool.ruff]

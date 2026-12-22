@@ -159,7 +159,7 @@ linters:
       - linters:
           - staticcheck
         text: 'SA1019: .*WorkloadEndpoint\)\.(Type|Visibility) is deprecated'
-        path: ^internal/occ/resources/workload/converter\.go$|_test\.go$
+        path: ^internal/riti/resources/workload/converter\.go$|_test\.go$
       - linters:
           - staticcheck
         text: 'SA1019: .*cluster-gateway\.Config\)\.SkipClientCertVerify is deprecated'
@@ -222,11 +222,11 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/openchoreo/openchoreo)
+        - prefix(github.com/openriti-platform/openriti)
     goimports:
       # put imports beginning with prefix after 3rd-party packages
       local-prefixes:
-        - github.com/openchoreo/openchoreo
+        - github.com/openriti-platform/openriti
   exclusions:
     generated: lax
     paths:

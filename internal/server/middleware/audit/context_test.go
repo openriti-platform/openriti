@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package audit
@@ -165,7 +165,7 @@ func TestSetMCPClient(t *testing.T) {
 			name: "name and version", clientName: "claude-code", version: "2.1.0",
 			want: map[string]any{"name": "claude-code", "version": "2.1.0"},
 		},
-		{name: "empty version omitted", clientName: "occ", want: map[string]any{"name": "occ"}},
+		{name: "empty version omitted", clientName: "riti", want: map[string]any{"name": "riti"}},
 		{
 			name: "values capped", clientName: long, version: long,
 			want: map[string]any{"name": capString(long), "version": capString(long)},

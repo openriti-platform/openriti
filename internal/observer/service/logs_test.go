@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package service
@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/openchoreo/openchoreo/internal/observer/config"
-	"github.com/openchoreo/openchoreo/internal/observer/types"
-	"github.com/openchoreo/openchoreo/pkg/observability"
+	"github.com/openriti-platform/openriti/internal/observer/config"
+	"github.com/openriti-platform/openriti/internal/observer/types"
+	"github.com/openriti-platform/openriti/pkg/observability"
 )
 
 // Sample UUIDs used as resource identifiers in tests.
@@ -399,7 +399,7 @@ func TestLogsService_ConvertWorkflowLogsToResponse(t *testing.T) {
 	assert.Equal(t, 7, resp.TookMs)
 }
 
-// Sub-second precision must survive conversion: occ --follow resumes from the last
+// Sub-second precision must survive conversion: riti --follow resumes from the last
 // timestamp it printed, and a value truncated to the second makes it re-read and
 // re-print every line from that second.
 func TestLogsService_ConvertLogsKeepsSubSecondTimestamps(t *testing.T) {

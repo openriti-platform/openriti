@@ -6,6 +6,7 @@ upstream repository.
 
 ## Table of Contents
 
+- [Working on an Issue](#working-on-an-issue)
 - [Forking the Repository](#forking-the-repository)
 - [Cloning Your Fork](#cloning-your-fork)
 - [Configuring Upstream](#configuring-upstream)
@@ -22,9 +23,27 @@ upstream repository.
 
 ---
 
+## Working on an Issue
+
+Issues labelled [`good first issue`](https://github.com/openriti-platform/openriti/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee) and [`help wanted`](https://github.com/openriti-platform/openriti/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22help%20wanted%22%20no%3Aassignee) are assigned to one person before work on them starts. This way, two people don't spend time on the same fix, and everyone gets a fair chance at them.
+
+1. Comment on the issue and ask to be assigned. Tell us briefly how you plan to fix it.
+2. Wait until a maintainer assigns the issue to you.
+3. Open a pull request and link the issue with `Fixes #<issue-number>`.
+
+Please keep in mind:
+
+- If an issue is already assigned to someone else, please pick another one.
+- We close pull requests for these issues when the issue isn't assigned to the author, even when the change itself is good.
+- Good first issues are meant for a first contribution, so we assign one per person. After that, please pick a `help wanted` issue or any other open issue, and leave the good first issues for newcomers.
+- We usually assign the first person who asks.
+- If you can't continue with an issue, please leave a comment on it so that we can assign it to someone else. If there is no pull request or update for 14 days, we may unassign the issue.
+
+Other issues are open to contributions as well. Please leave a comment before you start, so that we can let you know if someone is already working on it.
+
 ## Forking the Repository
 
-1. Navigate to the repository on GitHub: [openchoreo/openchoreo](https://github.com/openchoreo/openchoreo).
+1. Navigate to the repository on GitHub: [openriti-platform/openriti](https://github.com/openriti-platform/openriti).
 2. Click the **Fork** button in the top-right corner.
 3. This will create a fork under your GitHub account.
 
@@ -34,8 +53,8 @@ To work on your fork locally:
 
 ```sh
 # Replace <your-username> with your GitHub username
-git clone https://github.com/<your-username>/openchoreo.git
-cd openchoreo
+git clone https://github.com/<your-username>/openriti.git
+cd openriti
 ```
 
 ## Configuring Upstream
@@ -44,7 +63,7 @@ To keep your fork up to date with the original repository:
 
 ```sh
 # Add the upstream repository
-git remote add upstream https://github.com/openchoreo/openchoreo.git
+git remote add upstream https://github.com/openriti-platform/openriti.git
 
 # Verify the remote repositories
 git remote -v
@@ -53,10 +72,10 @@ git remote -v
 Expected output:
 
 ```text
-origin    https://github.com/<your-username>/openchoreo.git (fetch)
-origin    https://github.com/<your-username>/openchoreo.git (push)
-upstream  https://github.com/openchoreo/openchoreo.git (fetch)
-upstream  https://github.com/openchoreo/openchoreo.git (push)
+origin    https://github.com/<your-username>/openriti.git (fetch)
+origin    https://github.com/<your-username>/openriti.git (push)
+upstream  https://github.com/openriti-platform/openriti.git (fetch)
+upstream  https://github.com/openriti-platform/openriti.git (push)
 ```
 
 ## Syncing with Upstream
@@ -168,9 +187,9 @@ PR titles must follow this format and are validated by the `lint-pr.yml` CI work
 
 | Scope        | Covers                                |
 |--------------|---------------------------------------|
-| `api`        | `cmd/openchoreo-api`, `api/v1alpha1/` |
+| `api`        | `cmd/openriti-api`, `api/v1alpha1/` |
 | `controller` | `internal/controller/*`               |
-| `cli`        | `cmd/choreoctl`, `cmd/occ`            |
+| `cli`        | `cmd/riti`                             |
 | `helm`       | `install/helm/*`                      |
 | `deps`       | `go.mod`, dependencies                |
 
