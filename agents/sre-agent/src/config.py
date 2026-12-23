@@ -1,6 +1,8 @@
 # Copyright 2025 The OpenRiti Authors
 # SPDX-License-Identifier: Apache-2.0
 
+from typing import Literal
+
 from pydantic import model_validator
 from pydantic_settings import SettingsConfigDict
 
@@ -31,7 +33,7 @@ class Settings(CommonSettings):
     def openriti_mcp_url(self) -> str:
         return f"{self.openriti_api_url.rstrip('/')}/mcp"
 
-    report_backend: str = "sqlite"
+    report_backend: Literal["sqlite", "postgresql"] = "sqlite"
     sql_backend_uri: str = ""
 
 
