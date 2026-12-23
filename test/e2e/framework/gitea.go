@@ -203,6 +203,27 @@ func PushFile(kubeContext, giteaNamespace, repoName, branch, relPath string, con
 	return nil
 }
 
+// BranchHeadCommit returns the SHA of the latest commit on a branch.
+func BranchHeadCommit(kubeContext, giteaNamespace, repoName, branch string) (string, error) {
+	resp, err := giteaCurl(kubeContext, giteaNamespace, "GET",
+		fmt.Sprintf("/api/v1/repos/%s/%s/branches/%s", GiteaAdminUser, repoName, branch), "")
+	if err != nil {
+		return "", fmt.Errorf("get branch %s of %s: %w (body: %s)", branch, repoName, err, resp)
+	}
+	var meta struct {
+		Commit struct {
+			ID string `json:"id"`
+		} `json:"commit"`
+	}
+	if err := json.Unmarshal([]byte(resp), &meta); err != nil {
+		return "", fmt.Errorf("decode branch %s of %s: %w", branch, repoName, err)
+	}
+	if meta.Commit.ID == "" {
+		return "", fmt.Errorf("branch %s of %s has no head commit", branch, repoName)
+	}
+	return meta.Commit.ID, nil
+}
+
 // PushTree walks sourceDir on the local filesystem and pushes every regular
 // file under it into repoName at the same relative path on `branch`. Skips
 // .git and any dotfiles at the top level. Files are pushed sequentially to
