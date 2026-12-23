@@ -11,6 +11,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"k8s.io/client-go/rest"
 
@@ -107,26 +109,32 @@ func (r *Router) Route(ctx context.Context, req *messaging.HTTPTunnelRequest) *m
 			fmt.Sprintf("unknown target: %s", req.Target))
 	}
 
-	fullPath := req.Path
-	if req.Query != "" {
-		fullPath += "?" + req.Query
+	targetURL, err := buildTargetURL(route.Endpoint, req.Path, req.Query)
+	if err != nil {
+		logger.Error("invalid route endpoint",
+			"target", req.Target,
+			"error", err,
+		)
+		return messaging.NewHTTPTunnelErrorResponse(req, http.StatusInternalServerError,
+			fmt.Sprintf("failed to build target URL: %v", err))
 	}
-
-	targetURL := route.Endpoint + fullPath
 
 	logger.Info("agent routing request to backend",
 		"target", req.Target,
 		"method", req.Method,
 		"path", req.Path,
-		"url", targetURL,
+		"url", targetURL.Redacted(),
 	)
 
 	// Create HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, req.Method, targetURL, bytes.NewReader(req.Body))
+	httpReq, err := http.NewRequestWithContext(ctx, req.Method, targetURL.String(), bytes.NewReader(req.Body))
 	if err != nil {
 		return messaging.NewHTTPTunnelErrorResponse(req, http.StatusInternalServerError,
 			fmt.Sprintf("failed to create request: %v", err))
 	}
+	// Use the structured URL as-is so the backend gets exactly the path that
+	// was validated, independent of how the string form would re-parse.
+	httpReq.URL = targetURL
 
 	httpReq.Header = req.Headers
 
@@ -144,7 +152,7 @@ func (r *Router) Route(ctx context.Context, req *messaging.HTTPTunnelRequest) *m
 	if err != nil {
 		logger.Error("backend request failed",
 			"target", req.Target,
-			"url", targetURL,
+			"url", targetURL.Redacted(),
 			"error", err,
 		)
 		return messaging.NewHTTPTunnelErrorResponse(req, http.StatusBadGateway,
@@ -169,6 +177,36 @@ func (r *Router) Route(ctx context.Context, req *messaging.HTTPTunnelRequest) *m
 	)
 
 	return messaging.NewHTTPTunnelSuccessResponse(req, resp.StatusCode, resp.Header, body)
+}
+
+// buildTargetURL joins a tunnel request's path and query onto a route endpoint.
+//
+// path is the decoded path that the gateway validated. It is set as URL.Path
+// instead of being concatenated into a string and parsed again, so characters
+// such as '%', '?' and '#' stay literal path characters and are percent-encoded
+// on the wire. rawQuery is already encoded and is used verbatim. Any base path
+// on the endpoint is kept as a prefix.
+func buildTargetURL(endpoint, path, rawQuery string) (*url.URL, error) {
+	base, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("invalid endpoint: %w", err)
+	}
+	if base.Scheme == "" || base.Host == "" {
+		return nil, fmt.Errorf("invalid endpoint %q: scheme and host are required", base.Redacted())
+	}
+
+	target := *base
+	target.Path = strings.TrimSuffix(base.Path, "/") + path
+	target.RawPath = ""
+	if base.RawPath != "" {
+		// Keep the endpoint's own encoding (for example %2F) for the base part.
+		target.RawPath = strings.TrimSuffix(base.EscapedPath(), "/") + (&url.URL{Path: path}).EscapedPath()
+	}
+	target.RawQuery = rawQuery
+	target.ForceQuery = false
+	target.Fragment = ""
+	target.RawFragment = ""
+	return &target, nil
 }
 
 func (r *Router) getAvailableTargets() []string {

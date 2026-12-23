@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -532,4 +533,152 @@ type errReader struct{}
 
 func (e *errReader) Read(_ []byte) (int, error) {
 	return 0, fmt.Errorf("simulated read error")
+}
+
+// newRecordingBackend starts an httptest server that records the decoded path
+// and the raw request-target of the last request it received.
+func newRecordingBackend(t *testing.T) (srv *httptest.Server, gotPath, gotRequestURI *string) {
+	t.Helper()
+	var path, requestURI string
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		requestURI = r.RequestURI
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &path, &requestURI
+}
+
+func TestRoute_PathReachesBackendUnchanged(t *testing.T) {
+	tests := []struct {
+		name           string
+		endpointSuffix string
+		path           string
+		query          string
+		wantPath       string
+		wantRequestURI string
+	}{
+		{
+			name:           "plain path",
+			path:           "/api/v1/namespaces/default/pods",
+			wantPath:       "/api/v1/namespaces/default/pods",
+			wantRequestURI: "/api/v1/namespaces/default/pods",
+		},
+		{
+			name:           "plain path with query",
+			path:           "/api/v1/pods",
+			query:          "labelSelector=app%3Dweb&limit=10",
+			wantPath:       "/api/v1/pods",
+			wantRequestURI: "/api/v1/pods?labelSelector=app%3Dweb&limit=10",
+		},
+		{
+			name:           "question mark in path is not a query separator",
+			path:           "/api/v1/secrets?",
+			wantPath:       "/api/v1/secrets?",
+			wantRequestURI: "/api/v1/secrets%3F",
+		},
+		{
+			name:           "question mark in path with real query",
+			path:           "/api/v1/namespaces/default/configmaps?/x",
+			query:          "limit=1",
+			wantPath:       "/api/v1/namespaces/default/configmaps?/x",
+			wantRequestURI: "/api/v1/namespaces/default/configmaps%3F/x?limit=1",
+		},
+		{
+			name:           "hash in path is not a fragment",
+			path:           "/api/v1/namespaces/default/configmaps#/../secrets",
+			wantPath:       "/api/v1/namespaces/default/configmaps#/../secrets",
+			wantRequestURI: "/api/v1/namespaces/default/configmaps%23/../secrets",
+		},
+		{
+			name:           "percent in path is not decoded again",
+			path:           "/api/v1/%73ecrets",
+			wantPath:       "/api/v1/%73ecrets",
+			wantRequestURI: "/api/v1/%2573ecrets",
+		},
+		{
+			name:           "endpoint base path is kept",
+			endpointSuffix: "/prefix",
+			path:           "/api/v1/pods",
+			query:          "watch=true",
+			wantPath:       "/prefix/api/v1/pods",
+			wantRequestURI: "/prefix/api/v1/pods?watch=true",
+		},
+		{
+			name:           "endpoint trailing slash does not double the separator",
+			endpointSuffix: "/prefix/",
+			path:           "/api/v1/pods",
+			wantPath:       "/prefix/api/v1/pods",
+			wantRequestURI: "/prefix/api/v1/pods",
+		},
+		{
+			name:           "encoded endpoint base path keeps its encoding",
+			endpointSuffix: "/a%2Fb",
+			path:           "/api/v1/%73ecrets",
+			wantPath:       "/a/b/api/v1/%73ecrets",
+			wantRequestURI: "/a%2Fb/api/v1/%2573ecrets",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, gotPath, gotRequestURI := newRecordingBackend(t)
+			route := &Route{
+				Name:      "backend",
+				Backend:   backendHTTP,
+				Endpoint:  srv.URL + tt.endpointSuffix,
+				Transport: srv.Client().Transport,
+			}
+			router := newTestRouter(t, map[string]*Route{"backend": route})
+
+			resp := router.Route(context.Background(), &messaging.HTTPTunnelRequest{
+				RequestID: "req-path",
+				Target:    "backend",
+				Method:    http.MethodGet,
+				Path:      tt.path,
+				Query:     tt.query,
+				Headers:   http.Header{},
+			})
+
+			require.Nil(t, resp.Error)
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Equal(t, tt.wantPath, *gotPath)
+			assert.Equal(t, tt.wantRequestURI, *gotRequestURI)
+		})
+	}
+}
+
+func TestRoute_InvalidEndpoint(t *testing.T) {
+	for _, endpoint := range []string{"://bad", "kubernetes.svc", ""} {
+		t.Run(endpoint, func(t *testing.T) {
+			route := newMockRoute("k8s", endpoint, func(*http.Request) (*http.Response, error) {
+				t.Fatal("backend must not be called for an invalid endpoint")
+				return nil, nil
+			})
+			router := newTestRouter(t, map[string]*Route{"k8s": route})
+
+			resp := router.Route(context.Background(), &messaging.HTTPTunnelRequest{
+				RequestID: "req-bad-endpoint",
+				Target:    "k8s",
+				Method:    http.MethodGet,
+				Path:      "/api/v1/pods",
+			})
+
+			assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+			require.NotNil(t, resp.Error)
+			assert.Contains(t, resp.Error.Message, "failed to build target URL")
+		})
+	}
+}
+
+func TestBuildTargetURL(t *testing.T) {
+	u, err := buildTargetURL("https://user:pass@kubernetes.svc:6443#frag", "/api/v1/secrets?", "a=1")
+	require.NoError(t, err)
+	assert.Equal(t, "https", u.Scheme)
+	assert.Equal(t, "kubernetes.svc:6443", u.Host)
+	assert.Equal(t, "/api/v1/secrets?", u.Path)
+	assert.Equal(t, "/api/v1/secrets%3F", u.EscapedPath())
+	assert.Equal(t, "a=1", u.RawQuery)
+	assert.Empty(t, u.Fragment)
+	assert.Equal(t, "https://user:pass@kubernetes.svc:6443/api/v1/secrets%3F?a=1", u.String())
 }
