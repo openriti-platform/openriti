@@ -23,16 +23,37 @@ def test_scheme_must_match_backend():
         Settings(report_backend="postgresql", sql_backend_uri="sqlite+aiosqlite:///x.db")
 
 
-def test_postgresql_asyncpg_dialect_accepted():
-    s = Settings(
-        report_backend="postgresql",
-        sql_backend_uri="postgresql+asyncpg://user:pass@host:5432/db",
-    )
-    assert s.report_backend == "postgresql"
+@pytest.mark.parametrize(
+    ("backend", "uri"),
+    [
+        ("sqlite", "sqlite:///data/x.db"),
+        ("sqlite", "sqlite+aiosqlite:///data/x.db"),
+        ("postgresql", "postgresql://host/db"),
+        ("postgresql", "postgresql+asyncpg://user:pass@host:5432/db"),
+    ],
+)
+def test_matching_dialect_is_accepted(backend, uri):
+    s = Settings(report_backend=backend, sql_backend_uri=uri)
+    assert s.sql_backend_uri == uri
+
+
+@pytest.mark.parametrize(
+    ("backend", "uri"),
+    [
+        ("sqlite", "sqlite3:///data/x.db"),
+        ("sqlite", "sqlitex:///data/x.db"),
+        ("sqlite", "sqlite3+aiosqlite:///data/x.db"),
+        ("postgresql", "postgresqlx://host/db"),
+        ("postgresql", "postgresqlx+asyncpg://host/db"),
+    ],
+)
+def test_dialect_sharing_backend_prefix_is_rejected(backend, uri):
+    with pytest.raises(ValueError, match="must match report_backend"):
+        Settings(report_backend=backend, sql_backend_uri=uri)
 
 
 def test_bare_postgres_scheme_is_rejected():
-    # The URI must literally start with the report_backend value; the bare
+    # The URI dialect must equal the report_backend value exactly; the bare
     # ``postgres://`` alias is not normalized.
     with pytest.raises(ValueError, match="must match report_backend"):
         Settings(
