@@ -14,6 +14,7 @@ from src.agent.middleware import (
     ToolErrorHandlerMiddleware,
     ToolResultTruncationMiddleware,
 )
+from src.agent.middleware.tool_result_truncation import _TRUNCATION_NOTICE
 
 
 def _tool_request(name: str = "query_resource_metrics"):
@@ -22,29 +23,61 @@ def _tool_request(name: str = "query_resource_metrics"):
 
 
 @pytest.mark.asyncio
-async def test_truncation_truncates_oversized_string_result():
+@pytest.mark.parametrize(
+    ("max_len", "keeps_notice"),
+    [
+        pytest.param(1, False, id="limit-1"),
+        pytest.param(64, False, id="limit-64"),
+        pytest.param(128, False, id="limit-128"),
+        # The formatted notice is 129 chars for any 3-digit limit.
+        pytest.param(129, False, id="limit-equals-notice-length"),
+        pytest.param(130, True, id="limit-just-above-notice-length"),
+        pytest.param(8000, True, id="limit-8000"),
+    ],
+)
+async def test_truncation_truncates_oversized_string_result(max_len, keeps_notice):
     mw = ToolResultTruncationMiddleware()
-    big = "x" * 20_000
-    handler = AsyncMock(return_value=ToolMessage(content=big, tool_call_id="1"))
+    # Non-repeating content so a slice from the wrong end cannot pass as a prefix.
+    big = "".join(str(i % 10) for i in range(10_000))
+    msg = ToolMessage(content=big, tool_call_id="1")
+    handler = AsyncMock(return_value=msg)
+    notice = _TRUNCATION_NOTICE.format(original_len=len(big), max_len=max_len)
+    assert (len(notice) < max_len) == keeps_notice
 
-    with patch("src.agent.middleware.tool_result_truncation.settings.tool_result_max_chars", 8000):
+    with patch(
+        "src.agent.middleware.tool_result_truncation.settings.tool_result_max_chars", max_len
+    ):
         result = await mw.awrap_tool_call(_tool_request(), handler)
 
-    assert isinstance(result, ToolMessage)
-    assert len(result.content) <= 8000
-    assert "truncated" in result.content
+    assert result is msg
+    assert len(result.content) == max_len
+    if keeps_notice:
+        assert result.content == big[: max_len - len(notice)] + notice
+    else:
+        assert result.content == big[:max_len]
 
 
 @pytest.mark.asyncio
-async def test_truncation_passes_through_small_result():
+@pytest.mark.parametrize(
+    ("max_len", "content"),
+    [
+        pytest.param(8000, "x" * 8000, id="equal-to-limit"),
+        pytest.param(64, "x" * 64, id="equal-to-small-limit"),
+        pytest.param(8000, "small", id="smaller-than-limit"),
+    ],
+)
+async def test_truncation_passes_through_result_within_limit(max_len, content):
     mw = ToolResultTruncationMiddleware()
-    msg = ToolMessage(content="small", tool_call_id="1")
+    msg = ToolMessage(content=content, tool_call_id="1")
     handler = AsyncMock(return_value=msg)
 
-    with patch("src.agent.middleware.tool_result_truncation.settings.tool_result_max_chars", 8000):
+    with patch(
+        "src.agent.middleware.tool_result_truncation.settings.tool_result_max_chars", max_len
+    ):
         result = await mw.awrap_tool_call(_tool_request(), handler)
 
-    assert result.content == "small"
+    assert result is msg
+    assert result.content == content
 
 
 @pytest.mark.asyncio

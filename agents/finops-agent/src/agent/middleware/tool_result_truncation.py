@@ -47,7 +47,11 @@ class ToolResultTruncationMiddleware(AgentMiddleware):
             original_len=original_len, max_len=max_len
         )
         content_max_len = max_len - len(notice_text)
-        truncated = result.content[:content_max_len] + notice_text
+        if content_max_len > 0:
+            truncated = result.content[:content_max_len] + notice_text
+        else:
+            # The notice alone would fill or exceed the budget, so drop it.
+            truncated = result.content[:max_len]
 
         logger.info(
             "Tool '%s' result truncated from %d to %d chars",
