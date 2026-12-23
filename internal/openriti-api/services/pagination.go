@@ -73,18 +73,29 @@ func encodeCursor(c paginationCursor) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// DecodeCursor decodes a base64 string into a pagination cursor.
+// decodeCursorPayload decodes a base64-encoded JSON cursor into dst, returning a ValidationError on malformed input.
+func decodeCursorPayload(s string, dst any) error {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return &ValidationError{Msg: fmt.Sprintf("invalid cursor: %v", err)}
+	}
+	if err := json.Unmarshal(b, dst); err != nil {
+		return &ValidationError{Msg: fmt.Sprintf("invalid cursor: %v", err)}
+	}
+	return nil
+}
+
+// decodeCursor decodes a base64 string into a pagination cursor.
 func decodeCursor(s string) (paginationCursor, error) {
 	var c paginationCursor
 	if s == "" {
 		return c, nil
 	}
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return c, fmt.Errorf("invalid cursor: %w", err)
+	if err := decodeCursorPayload(s, &c); err != nil {
+		return c, err
 	}
-	if err := json.Unmarshal(b, &c); err != nil {
-		return c, fmt.Errorf("invalid cursor: %w", err)
+	if c.Skip < 0 {
+		return c, &ValidationError{Msg: "invalid cursor: skip must be non-negative"}
 	}
 	return c, nil
 }
@@ -215,12 +226,11 @@ func decodeInternalCursor(s string) (internalCursor, error) {
 	if s == "" {
 		return c, nil
 	}
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return c, fmt.Errorf("invalid cursor: %w", err)
+	if err := decodeCursorPayload(s, &c); err != nil {
+		return c, err
 	}
-	if err := json.Unmarshal(b, &c); err != nil {
-		return c, fmt.Errorf("invalid cursor: %w", err)
+	if c.InternalSkip < 0 {
+		return c, &ValidationError{Msg: "invalid cursor: internal skip must be non-negative"}
 	}
 	return c, nil
 }

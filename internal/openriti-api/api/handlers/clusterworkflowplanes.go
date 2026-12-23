@@ -26,6 +26,10 @@ func (h *Handler) ListClusterWorkflowPlanes(
 
 	result, err := h.services.ClusterWorkflowPlaneService.ListClusterWorkflowPlanes(ctx, opts)
 	if err != nil {
+		var validationErr *services.ValidationError
+		if errors.As(err, &validationErr) {
+			return gen.ListClusterWorkflowPlanes400JSONResponse{BadRequestJSONResponse: badRequest(validationErr.Msg)}, nil
+		}
 		h.logger.Error("Failed to list cluster workflow planes", "error", err)
 		return gen.ListClusterWorkflowPlanes500JSONResponse{InternalErrorJSONResponse: internalError()}, nil
 	}
