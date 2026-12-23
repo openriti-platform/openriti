@@ -92,23 +92,32 @@ This will create the cluster, build all components, load images, and install Ope
 
    Or check individual plane pods:
    ```sh
-   kubectl --context k3d-openriti-dev get pods -n openriti-control-plane
-   kubectl --context k3d-openriti-dev get pods -n openriti-data-plane
+   kubectl --context k3d-openriti get pods -n openriti-control-plane
+   kubectl --context k3d-openriti get pods -n openriti-data-plane
    ```
 
 7. Run controller manager locally (for development):
 
    To run the controller manager locally during development:
 
-   - First, scale down the existing controller deployment:
+   - First, remove the webhook registrations. Otherwise the API server rejects writes while the in-cluster controller is down:
    ```sh
-   kubectl --context k3d-openriti-dev -n openriti-control-plane scale deployment openriti-controller-manager --replicas=0
+   helm upgrade openriti-control-plane install/helm/openriti-control-plane \
+     --kube-context k3d-openriti -n openriti-control-plane --reuse-values \
+     --set-string controllerManager.manager.env.enableWebhooks=false
+   ```
+
+   - Next, scale down the existing controller deployment:
+   ```sh
+   kubectl --context k3d-openriti -n openriti-control-plane scale deployment controller-manager --replicas=0
    ```
 
    - Then, run the manager with webhooks disabled:
    ```sh
    make go.run.manager ENABLE_WEBHOOKS=false
    ```
+
+   - When you are done, scale the deployment back to 1 and run the `helm upgrade` command again with `enableWebhooks=true`.
 
 > [!TIP]
 > The main controller runs as a deployment in the cluster. For rapid development iteration, you can run it locally while keeping other components in the cluster.
