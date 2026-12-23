@@ -257,11 +257,8 @@ EOF
     ${portal_args[@]+"${portal_args[@]}"}
   $K wait -n "$CONTROL_PLANE_NS" --for=condition=available --timeout=420s deployment --all || true
 
-  step "cluster-gateway CA -> ConfigMap"
+  step "Waiting for the cluster-gateway CA"
   $K wait -n "$CONTROL_PLANE_NS" --for=condition=Ready certificate/cluster-gateway-ca --timeout=180s || true
-  local ca; ca=$($K get secret cluster-gateway-ca -n "$CONTROL_PLANE_NS" -o jsonpath='{.data.ca\.crt}' | base64 -d)
-  $K create configmap cluster-gateway-ca --from-literal=ca.crt="$ca" \
-    -n "$CONTROL_PLANE_NS" --dry-run=client -o yaml | $K apply -f -
 }
 
 install_default_resources() {
@@ -273,7 +270,7 @@ install_default_resources() {
 install_data_plane() {
   step "Data plane chart ${CV}"
   $K create namespace "$DATA_PLANE_NS" --dry-run=client -o yaml | $K apply -f -
-  local ca; ca=$($K get configmap cluster-gateway-ca -n "$CONTROL_PLANE_NS" -o jsonpath='{.data.ca\.crt}')
+  local ca; ca=$($K get secret cluster-gateway-ca -n "$CONTROL_PLANE_NS" -o jsonpath='{.data.ca\.crt}' | base64 -d)
   $K create configmap cluster-gateway-ca --from-literal=ca.crt="$ca" \
     -n "$DATA_PLANE_NS" --dry-run=client -o yaml | $K apply -f -
   H upgrade --install openriti-data-plane "${HELM_REPO}/openriti-data-plane" \

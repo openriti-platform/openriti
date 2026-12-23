@@ -129,8 +129,8 @@ if [[ "$ENABLE_PORTAL" == "true" ]]; then
 fi
 install_control_plane
 
-# Step 6b: Extract cluster-gateway CA into ConfigMap
-extract_cluster_gateway_ca
+# Step 6b: Wait for the cluster-gateway CA
+wait_for_cluster_gateway_ca
 
 # Step 7: Set up Data Plane CA
 setup_data_plane_ca

@@ -180,15 +180,15 @@ E2E_MC_DIAGNOSTICS_DIR ?= $(E2E_DIAGNOSTICS_DIR)/multi-cluster
 # ---------------------------------------------------------------------------
 # Helper: copy cluster-gateway server CA from CP namespace to a target namespace.
 # The agent needs the server CA to verify the gateway's TLS certificate.
-# The CA is extracted from the cert-manager-issued secret during _e2e.install-cp
-# and stored in the cluster-gateway-ca ConfigMap.
+# The CA is read from the cert-manager-issued cluster-gateway-ca secret.
 # Usage: $(call e2e_copy_gateway_certs,<target-namespace>)
 # ---------------------------------------------------------------------------
 define e2e_copy_gateway_certs
 	@$(call log_info, Copying cluster-gateway CA to $(1))
 	@$(E2E_KUBECTL) create namespace $(1) --dry-run=client -o yaml | $(E2E_KUBECTL) apply -f -
-	@CA_CRT=$$($(E2E_KUBECTL) get configmap cluster-gateway-ca \
-		-n $(E2E_CP_NS) -o jsonpath='{.data.ca\.crt}') && \
+	@CA_CRT=$$($(E2E_KUBECTL) get secret cluster-gateway-ca \
+		-n $(E2E_CP_NS) -o jsonpath='{.data.ca\.crt}' | base64 -d) && \
+	test -n "$$CA_CRT" || { echo "cluster-gateway-ca Secret has no ca.crt" >&2; exit 1; } && \
 	$(E2E_KUBECTL) create configmap cluster-gateway-ca \
 		--from-literal=ca.crt="$$CA_CRT" \
 		-n $(1) --dry-run=client -o yaml | $(E2E_KUBECTL) apply -f -
@@ -273,8 +273,9 @@ define e2e_copy_gateway_certs_cross_cluster
 	@$(call log_info, Copying cluster-gateway CA from CP to $(3))
 	@kubectl --context $(2) create namespace $(3) --dry-run=client -o yaml | \
 		kubectl --context $(2) apply -f -
-	@CA_CRT=$$(kubectl --context $(1) get configmap cluster-gateway-ca \
-		-n $(E2E_CP_NS) -o jsonpath='{.data.ca\.crt}') && \
+	@CA_CRT=$$(kubectl --context $(1) get secret cluster-gateway-ca \
+		-n $(E2E_CP_NS) -o jsonpath='{.data.ca\.crt}' | base64 -d) && \
+	test -n "$$CA_CRT" || { echo "cluster-gateway-ca Secret has no ca.crt" >&2; exit 1; } && \
 	kubectl --context $(2) create configmap cluster-gateway-ca \
 		--from-literal=ca.crt="$$CA_CRT" \
 		-n $(3) --dry-run=client -o yaml | kubectl --context $(2) apply -f -
@@ -610,17 +611,9 @@ _e2e.install-cp:
 	$(call e2e_patch_gateway,$(E2E_CP_NS))
 	$(E2E_KUBECTL) wait -n $(E2E_CP_NS) \
 		--for=condition=available --timeout=$(E2E_SETUP_TIMEOUT) deployment --all
-	@# Wait for cert-manager to issue the cluster-gateway CA certificate, then
-	@# extract the public CA cert into the ConfigMap that cluster-agents use.
 	@$(call log_info, Waiting for cluster-gateway CA)
 	$(E2E_KUBECTL) wait -n $(E2E_CP_NS) \
 		--for=condition=Ready certificate/cluster-gateway-ca --timeout=$(E2E_SETUP_TIMEOUT)
-	@$(E2E_KUBECTL) get secret cluster-gateway-ca -n $(E2E_CP_NS) \
-		-o jsonpath='{.data.ca\.crt}' | base64 -d | \
-	$(E2E_KUBECTL) create configmap cluster-gateway-ca \
-		--from-file=ca.crt=/dev/stdin \
-		-n $(E2E_CP_NS) \
-		--dry-run=client -o yaml | $(E2E_KUBECTL) apply -f -
 
 .PHONY: _e2e.install-dp
 _e2e.install-dp:
@@ -1054,12 +1047,6 @@ _e2e.mc.install-cp:
 	@$(call log_info, Waiting for cluster-gateway CA)
 	$(E2E_MC_CP_KUBECTL) wait -n $(E2E_CP_NS) \
 		--for=condition=Ready certificate/cluster-gateway-ca --timeout=$(E2E_SETUP_TIMEOUT)
-	@$(E2E_MC_CP_KUBECTL) get secret cluster-gateway-ca -n $(E2E_CP_NS) \
-		-o jsonpath='{.data.ca\.crt}' | base64 -d | \
-	$(E2E_MC_CP_KUBECTL) create configmap cluster-gateway-ca \
-		--from-file=ca.crt=/dev/stdin \
-		-n $(E2E_CP_NS) \
-		--dry-run=client -o yaml | $(E2E_MC_CP_KUBECTL) apply -f -
 
 .PHONY: _e2e.mc.install-dp
 _e2e.mc.install-dp:
