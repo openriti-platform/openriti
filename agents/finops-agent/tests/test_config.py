@@ -1,9 +1,10 @@
 # Copyright 2026 The OpenRiti Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for ``Settings._validate_backend_config``."""
+"""Tests for ``Settings`` validation."""
 
 import pytest
+from pydantic import ValidationError
 
 from src.config import Settings
 
@@ -43,3 +44,35 @@ def test_postgresql_asyncpg_dialect_accepted():
 def test_authz_service_url_strips_trailing_slash():
     s = Settings(openriti_api_url="http://api.example.com/")
     assert s.authz_service_url == "http://api.example.com"
+
+
+def _assert_tool_result_max_chars_error(exc: ValidationError) -> None:
+    errors = exc.errors()
+    assert len(errors) == 1
+    assert errors[0]["loc"] == ("tool_result_max_chars",)
+    assert errors[0]["type"] == "greater_than_equal"
+
+
+@pytest.mark.parametrize("value", [-1, -100, -10000])
+def test_tool_result_max_chars_rejects_negative(value):
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(tool_result_max_chars=value)
+    _assert_tool_result_max_chars_error(exc_info.value)
+
+
+@pytest.mark.parametrize("value", [0, 1, 64, 8000, 100000])
+def test_tool_result_max_chars_accepts_non_negative(value):
+    s = Settings(tool_result_max_chars=value)
+    assert s.tool_result_max_chars == value
+
+
+def test_tool_result_max_chars_default(monkeypatch):
+    monkeypatch.delenv("TOOL_RESULT_MAX_CHARS", raising=False)
+    assert Settings().tool_result_max_chars == 8000
+
+
+def test_tool_result_max_chars_rejects_negative_env(monkeypatch):
+    monkeypatch.setenv("TOOL_RESULT_MAX_CHARS", "-1")
+    with pytest.raises(ValidationError) as exc_info:
+        Settings()
+    _assert_tool_result_max_chars_error(exc_info.value)
