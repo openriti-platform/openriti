@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	kubernetesClient "github.com/openriti-platform/openriti/internal/clients/kubernetes"
 	"github.com/openriti-platform/openriti/internal/labels"
 )
 
@@ -38,17 +39,51 @@ func hasClaimedLabel(obj *unstructured.Unstructured) bool {
 	return found
 }
 
+func trackingLabelsMatch(listed, returned *unstructured.Unstructured) bool {
+	listedLabels := listed.GetLabels()
+	returnedLabels := returned.GetLabels()
+	for _, key := range trackingLabels {
+		listedValue, listedFound := listedLabels[key]
+		returnedValue, returnedFound := returnedLabels[key]
+		if listedFound != returnedFound || listedValue != returnedValue {
+			return false
+		}
+	}
+	return true
+}
+
 // addClaimedLabel adds the claimed label to a live object, and returns the object as it is
 // then. The request names the object by UID: without it, the apply would create an object
 // with nothing but the label in place of one that has just been deleted.
 func addClaimedLabel(ctx context.Context, planeClient client.Client, live *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	return addClaimedLabelWithMapping(ctx, planeClient, live, nil)
+}
+
+func addClaimedLabelWithMapping(ctx context.Context, planeClient client.Client, live *unstructured.Unstructured,
+	mapping *kubernetesClient.APIResourceMapping) (*unstructured.Unstructured, error) {
 	labeled := sameObject(live)
 	labeled.SetUID(live.GetUID())
 	labeled.SetLabels(map[string]string{labels.LabelKeyClaimed: "true"})
-	if err := planeClient.Patch(ctx, labeled, client.Apply, client.FieldOwner(takeoverFieldManager)); err != nil {
+	if err := patchWithOptionalResourceMapping(ctx, planeClient, labeled, mapping,
+		client.Apply, client.FieldOwner(takeoverFieldManager)); err != nil {
 		return nil, fmt.Errorf("failed to label %s as claimed: %w", describeObject(live), err)
 	}
 	return labeled, nil
+}
+
+func patchWithOptionalResourceMapping(ctx context.Context, planeClient client.Client, obj client.Object,
+	mapping *kubernetesClient.APIResourceMapping, patch client.Patch, opts ...client.PatchOption) error {
+	if mapping == nil {
+		return planeClient.Patch(ctx, obj, patch, opts...)
+	}
+	patcher, ok := planeClient.(interface {
+		PatchWithResourceMapping(context.Context, client.Object, kubernetesClient.APIResourceMapping,
+			client.Patch, ...client.PatchOption) error
+	})
+	if !ok {
+		return fmt.Errorf("plane client cannot patch with discovered resource mapping")
+	}
+	return patcher.PatchWithResourceMapping(ctx, obj, *mapping, patch, opts...)
 }
 
 // giveBack erases the marks of a release from a live object: its tracking labels, the
@@ -58,12 +93,25 @@ func addClaimedLabel(ctx context.Context, planeClient client.Client, live *unstr
 // An apply without the fields can't do this: it removes what only the release set, and is
 // rejected where that is required.
 func giveBack(ctx context.Context, planeClient client.Client, live *unstructured.Unstructured) error {
+	return giveBackWithNotFoundPolicy(ctx, planeClient, live, false, nil)
+}
+
+func giveBackAfterMappedList(ctx context.Context, planeClient client.Client, live *unstructured.Unstructured,
+	mapping kubernetesClient.APIResourceMapping) error {
+	return giveBackWithNotFoundPolicy(ctx, planeClient, live, true, &mapping)
+}
+
+func giveBackWithNotFoundPolicy(ctx context.Context, planeClient client.Client, live *unstructured.Unstructured,
+	returnNotFound bool, mapping *kubernetesClient.APIResourceMapping) error {
 	// The server ignores the removal of the only managedFields entry. The label has an entry
 	// of its own, which goes with it, so there is another one to leave until then.
 	if !hasClaimedLabel(live) {
-		labeled, err := addClaimedLabel(ctx, planeClient, live)
+		labeled, err := addClaimedLabelWithMapping(ctx, planeClient, live, mapping)
 		if err != nil {
 			return err
+		}
+		if !trackingLabelsMatch(live, labeled) {
+			return fmt.Errorf("failed to give back %s: tracking labels changed while adding the claimed label", describeObject(live))
 		}
 		live = labeled
 	}
@@ -71,8 +119,9 @@ func giveBack(ctx context.Context, planeClient client.Client, live *unstructured
 	if err != nil {
 		return fmt.Errorf("failed to give back %s: %w", describeObject(live), err)
 	}
-	err = planeClient.Patch(ctx, sameObject(live), client.RawPatch(types.JSONPatchType, patch))
-	if client.IgnoreNotFound(err) != nil {
+	err = patchWithOptionalResourceMapping(ctx, planeClient, sameObject(live), mapping,
+		client.RawPatch(types.JSONPatchType, patch))
+	if err != nil && (returnNotFound || client.IgnoreNotFound(err) != nil) {
 		return fmt.Errorf("failed to give back %s: %w", describeObject(live), err)
 	}
 	return nil

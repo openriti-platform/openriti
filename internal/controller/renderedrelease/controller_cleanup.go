@@ -8,12 +8,14 @@ import (
 	"fmt"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	kerrors "k8s.io/apimachinery/pkg/util/errors"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	openritiv1alpha1 "github.com/openriti-platform/openriti/api/v1alpha1"
+	kubernetesClient "github.com/openriti-platform/openriti/internal/clients/kubernetes"
 	"github.com/openriti-platform/openriti/internal/labels"
 )
 
@@ -79,10 +81,16 @@ func renderedSetOf(desired []*unstructured.Unstructured) renderedSet {
 
 // cleanUp carries out a plan. It tries all of it, and reports what fails together. The next
 // pass plans again from what is there then.
-func (r *Reconciler) cleanUp(ctx context.Context, planeClient client.Client, plan cleanup) error {
+func (r *Reconciler) cleanUp(ctx context.Context, planeClient client.Client, plan cleanup, mappings map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping) error {
 	var errs []error
 	for _, obj := range plan.giveBack {
-		if err := giveBack(ctx, planeClient, obj); err != nil {
+		var err error
+		if mapping, listedWithMapping := mappings[obj.GroupVersionKind()]; listedWithMapping {
+			err = giveBackAfterMappedList(ctx, planeClient, obj, mapping)
+		} else {
+			err = giveBack(ctx, planeClient, obj)
+		}
+		if err != nil {
 			errs = append(errs, err)
 			if ctx.Err() != nil {
 				break
@@ -91,13 +99,13 @@ func (r *Reconciler) cleanUp(ctx context.Context, planeClient client.Client, pla
 		}
 		log.FromContext(ctx).Info("Gave back an object that is or was claimed", "object", describeObject(obj))
 	}
-	errs = append(errs, r.deleteResources(ctx, planeClient, plan.remove))
+	errs = append(errs, r.deleteResources(ctx, planeClient, plan.remove, mappings))
 	return kerrors.NewAggregate(errs)
 }
 
 // deleteResources deletes the given stale resources from the target plane. It tries all
 // of them and reports the ones that fail together.
-func (r *Reconciler) deleteResources(ctx context.Context, planeClient client.Client, staleResources []*unstructured.Unstructured) error {
+func (r *Reconciler) deleteResources(ctx context.Context, planeClient client.Client, staleResources []*unstructured.Unstructured, mappings map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping) error {
 	var errs []error
 	for _, obj := range staleResources {
 		// Skip resources already terminating on the target plane (re-deleting over
@@ -106,10 +114,32 @@ func (r *Reconciler) deleteResources(ctx context.Context, planeClient client.Cli
 			continue
 		}
 
-		// An object recreated since it was listed has another UID and may be someone
-		// else's, so it is kept and the next pass looks again.
+		// An object recreated or changed since it was listed must be reassessed before
+		// deletion. UID protects a replacement, and resourceVersion protects ownership
+		// changes made to the same object after this snapshot.
 		uid := obj.GetUID()
-		if err := planeClient.Delete(ctx, obj, client.Preconditions{UID: &uid}); err != nil {
+		resourceVersion := obj.GetResourceVersion()
+		if uid == "" || resourceVersion == "" {
+			errs = append(errs, fmt.Errorf("cannot delete stale resource %s without UID and resourceVersion preconditions",
+				obj.GetLabels()[labels.LabelKeyRenderedReleaseResourceID]))
+			continue
+		}
+		preconditions := client.Preconditions{UID: &uid, ResourceVersion: &resourceVersion}
+		var err error
+		if mapping, ok := mappings[obj.GroupVersionKind()]; ok {
+			type mappingAwareDeleter interface {
+				DeleteWithResourceMapping(context.Context, client.Object, kubernetesClient.APIResourceMapping, ...client.DeleteOption) error
+			}
+			deleter, canDelete := planeClient.(mappingAwareDeleter)
+			if !canDelete {
+				err = fmt.Errorf("plane client cannot delete with discovered resource mapping")
+			} else {
+				err = deleter.DeleteWithResourceMapping(ctx, obj, mapping, preconditions)
+			}
+		} else {
+			err = planeClient.Delete(ctx, obj, preconditions)
+		}
+		if err != nil {
 			errs = append(errs, fmt.Errorf("failed to delete stale resource %s: %w",
 				obj.GetLabels()[labels.LabelKeyRenderedReleaseResourceID], err))
 			if ctx.Err() != nil {

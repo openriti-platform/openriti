@@ -11,6 +11,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -26,13 +28,21 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	k8sdiscovery "k8s.io/client-go/discovery"
 	k8sscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
 
 // ───────────────────────── Test helpers ─────────────────────────
 
@@ -54,8 +64,21 @@ func newTestProxyClient(t *testing.T, handler http.HandlerFunc) *ProxyClient {
 func fakeResponse(statusCode int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: statusCode,
+		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(body)),
 	}
+}
+
+func aggregatedDiscoveryVersion(version, freshness, resources string) string {
+	return fmt.Sprintf(`{"version":%q,"freshness":%q,"resources":%s}`, version, freshness, resources)
+}
+
+func aggregatedDiscoveryDocument(group string, versions ...string) string {
+	return aggregatedDiscoveryDocumentWithAPIVersion("apidiscovery.k8s.io/v2", group, versions...)
+}
+
+func aggregatedDiscoveryDocumentWithAPIVersion(apiVersion, group string, versions ...string) string {
+	return fmt.Sprintf(`{"apiVersion":%q,"kind":"APIGroupDiscoveryList","items":[{"metadata":{"name":%q},"versions":[%s]}]}`, apiVersion, group, strings.Join(versions, ","))
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -939,6 +962,670 @@ func TestProxyClientList(t *testing.T) {
 	})
 }
 
+func TestProxyClientAlternateVersionDisappearsBeforeList(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case proxyPrefix + "/apis/people.example.com":
+			_, _ = io.WriteString(w, `{"name":"people.example.com","versions":[{"groupVersion":"people.example.com/v2","version":"v2"}],"preferredVersion":{"groupVersion":"people.example.com/v2","version":"v2"}}`)
+		case proxyPrefix + "/apis/people.example.com/v2":
+			_, _ = io.WriteString(w, `{"groupVersion":"people.example.com/v2","resources":[{"name":"people","singularName":"person","namespaced":true,"kind":"Person","verbs":["get","list","delete"]}]}`)
+		case proxyPrefix + "/apis/people.example.com/v2/namespaces/tenant/people":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","message":"the server could not find the requested resource","code":404}`)
+		default:
+			http.Error(w, "unexpected path: "+r.URL.Path, http.StatusNotFound)
+		}
+	})
+
+	requested := schema.GroupVersionKind{Group: "people.example.com", Version: "v1", Kind: "Person"}
+	mapping, found, err := pc.FindAlternativeResource(context.Background(), requested)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	list := &unstructured.UnstructuredList{}
+	list.SetGroupVersionKind(schema.GroupVersionKind{Group: mapping.GVK.Group, Version: mapping.GVK.Version, Kind: mapping.GVK.Kind + "List"})
+	err = pc.ListWithResourceMapping(context.Background(), list, mapping, client.InNamespace("tenant"))
+	require.Error(t, err)
+	assert.True(t, apierrors.IsNotFound(err))
+}
+
+func TestProxyClientDiscoversAlternativeResourceVersion(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	var capturedListPath, capturedDeletePath string
+	var capturedDeleteOptions string
+	pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case proxyPrefix + "/apis/people.example.com":
+			_, _ = io.WriteString(w, `{"name":"people.example.com","versions":[{"groupVersion":"people.example.com/v2","version":"v2"}],"preferredVersion":{"groupVersion":"people.example.com/v2","version":"v2"}}`)
+		case proxyPrefix + "/apis/people.example.com/v2":
+			_, _ = io.WriteString(w, `{"groupVersion":"people.example.com/v2","resources":[{"name":"people","singularName":"person","namespaced":true,"kind":"Person","verbs":["get","list","delete"]}]}`)
+		case proxyPrefix + "/apis/people.example.com/v2/namespaces/tenant/people":
+			capturedListPath = r.URL.Path
+			assert.Equal(t, "app=managed", r.URL.Query().Get("labelSelector"))
+			_, _ = io.WriteString(w, `{"apiVersion":"people.example.com/v2","kind":"PersonList","metadata":{},"items":[{"apiVersion":"people.example.com/v2","kind":"Person","metadata":{"name":"one","namespace":"tenant","uid":"uid-1"}}]}`)
+		case proxyPrefix + "/apis/people.example.com/v2/namespaces/tenant/people/one":
+			capturedDeletePath = r.URL.Path
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			capturedDeleteOptions = string(body)
+		default:
+			http.Error(w, "unexpected path: "+r.URL.Path, http.StatusNotFound)
+		}
+	})
+
+	requested := schema.GroupVersionKind{Group: "people.example.com", Version: "v1", Kind: "Person"}
+	mapping, found, err := pc.FindAlternativeResource(context.Background(), requested)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, schema.GroupVersionKind{Group: "people.example.com", Version: "v2", Kind: "Person"}, mapping.GVK)
+	assert.Equal(t, schema.GroupVersionResource{Group: "people.example.com", Version: "v2", Resource: "people"}, mapping.GVR)
+	assert.True(t, mapping.Namespaced)
+
+	list := &unstructured.UnstructuredList{}
+	list.SetGroupVersionKind(schema.GroupVersionKind{Group: mapping.GVK.Group, Version: mapping.GVK.Version, Kind: mapping.GVK.Kind + "List"})
+	err = pc.ListWithResourceMapping(context.Background(), list, mapping,
+		client.InNamespace("tenant"), client.MatchingLabels{"app": "managed"})
+	require.NoError(t, err)
+	require.Len(t, list.Items, 1)
+	assert.Equal(t, mapping.GVK, list.Items[0].GroupVersionKind())
+	assert.Equal(t, proxyPrefix+"/apis/people.example.com/v2/namespaces/tenant/people", capturedListPath)
+
+	uid := types.UID("uid-1")
+	resourceVersion := "42"
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"metadata": map[string]any{"name": "one", "namespace": "tenant", "uid": string(uid)},
+	}}
+	obj.SetGroupVersionKind(mapping.GVK)
+	require.NoError(t, pc.DeleteWithResourceMapping(context.Background(), obj, mapping,
+		client.Preconditions{UID: &uid, ResourceVersion: &resourceVersion}))
+	assert.Equal(t, proxyPrefix+"/apis/people.example.com/v2/namespaces/tenant/people/one", capturedDeletePath)
+	assert.Contains(t, capturedDeleteOptions, `"uid":"uid-1"`)
+	assert.Contains(t, capturedDeleteOptions, `"resourceVersion":"42"`)
+}
+
+func TestProxyClientReturnsFirstUsableMappingInPriorityOrder(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	const group = "widgets.example.com"
+	groupPath := proxyPrefix + "/apis/" + group
+	v1Path := groupPath + "/v1"
+	v2Path := groupPath + "/v2"
+	v3Path := groupPath + "/v3"
+	widgetResources := `{"groupVersion":"widgets.example.com/v2","resources":[{"name":"widgets","singularName":"widget","namespaced":true,"kind":"Widget","verbs":["get","list","delete"]}]}`
+	emptyV3Resources := `{"groupVersion":"widgets.example.com/v3","resources":[]}`
+
+	tests := []struct {
+		name            string
+		v1Status        int
+		v2HasWidget     bool
+		v3Status        int
+		wantVersion     string
+		wantError       string
+		wantRequestPath []string
+	}{
+		{
+			name:            "returns preferred mapping before a lower-priority 503",
+			v1Status:        http.StatusNotFound,
+			v2HasWidget:     true,
+			v3Status:        http.StatusServiceUnavailable,
+			wantVersion:     "v2",
+			wantRequestPath: []string{groupPath, v1Path, v2Path},
+		},
+		{
+			name:            "uses a lower-priority mapping after a requested-version discovery error",
+			v1Status:        http.StatusServiceUnavailable,
+			v2HasWidget:     true,
+			v3Status:        http.StatusServiceUnavailable,
+			wantVersion:     "v2",
+			wantRequestPath: []string{groupPath, v1Path, v2Path},
+		},
+		{
+			name:            "returns discovery errors when no version has a usable mapping",
+			v1Status:        http.StatusNotFound,
+			v2HasWidget:     false,
+			v3Status:        http.StatusServiceUnavailable,
+			wantError:       "HTTP 503",
+			wantRequestPath: []string{groupPath, v1Path, v2Path, v3Path},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requestPaths := make(chan string, 8)
+			pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+				requestPaths <- r.URL.Path
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case groupPath:
+					_, _ = io.WriteString(w, `{"name":"widgets.example.com","versions":[{"groupVersion":"widgets.example.com/v2","version":"v2"},{"groupVersion":"widgets.example.com/v3","version":"v3"}],"preferredVersion":{"groupVersion":"widgets.example.com/v2","version":"v2"}}`)
+				case v1Path:
+					if tt.v1Status == http.StatusNotFound {
+						http.NotFound(w, r)
+						return
+					}
+					http.Error(w, "version discovery unavailable", tt.v1Status)
+				case v2Path:
+					if tt.v2HasWidget {
+						_, _ = io.WriteString(w, widgetResources)
+					} else {
+						_, _ = io.WriteString(w, `{"groupVersion":"widgets.example.com/v2","resources":[]}`)
+					}
+				case v3Path:
+					if tt.v3Status != http.StatusOK {
+						http.Error(w, "lower-priority discovery unavailable", tt.v3Status)
+						return
+					}
+					_, _ = io.WriteString(w, emptyV3Resources)
+				default:
+					http.Error(w, "unexpected discovery path", http.StatusInternalServerError)
+				}
+			})
+
+			mapping, found, err := pc.FindAlternativeResource(context.Background(),
+				schema.GroupVersionKind{Group: group, Version: "v1", Kind: "Widget"})
+			if tt.wantError != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantError)
+				assert.False(t, found)
+			} else {
+				require.NoError(t, err)
+				assert.True(t, found)
+				assert.Equal(t, tt.wantVersion, mapping.GVK.Version)
+			}
+
+			var gotRequestPath []string
+			for len(requestPaths) > 0 {
+				gotRequestPath = append(gotRequestPath, <-requestPaths)
+			}
+			assert.Equal(t, tt.wantRequestPath, gotRequestPath)
+		})
+	}
+}
+
+func TestProxyClientRetriesStaleAdvertisedVersionDiscovery(t *testing.T) {
+	const groupPath = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s/apis/widgets.example.com"
+	const groupDocument = `{"name":"widgets.example.com","preferredVersion":{"groupVersion":"widgets.example.com/v3","version":"v3"},"versions":[{"groupVersion":"widgets.example.com/v2","version":"v2"},{"groupVersion":"widgets.example.com/v3","version":"v3"}]}`
+	const currentGroupDocument = `{"name":"widgets.example.com","preferredVersion":{"groupVersion":"widgets.example.com/v3","version":"v3"},"versions":[{"groupVersion":"widgets.example.com/v3","version":"v3"}]}`
+	const widgetV3 = `{"groupVersion":"widgets.example.com/v3","resources":[{"name":"widgets","kind":"Widget","namespaced":true}]}`
+	const noWidgetV3 = `{"groupVersion":"widgets.example.com/v3","resources":[{"name":"teams","kind":"Team","namespaced":true}]}`
+	const requestedPath = groupPath + "/v2"
+	const alternativePath = groupPath + "/v3"
+
+	t.Run("uses another advertised version when the requested version disappears", func(t *testing.T) {
+		responses := []struct {
+			path   string
+			status int
+			body   string
+		}{
+			{path: groupPath, status: http.StatusOK, body: groupDocument},
+			{path: requestedPath, status: http.StatusNotFound, body: "404 page not found"},
+			{path: alternativePath, status: http.StatusOK, body: widgetV3},
+		}
+		var calls []string
+		pc := newTestProxyClient(t, nil)
+		pc.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls = append(calls, req.URL.RequestURI())
+			i := len(calls) - 1
+			if i >= len(responses) || req.Method != http.MethodGet || req.URL.RequestURI() != responses[i].path {
+				return fakeResponse(http.StatusBadRequest, "unexpected discovery request"), nil
+			}
+			response := fakeResponse(responses[i].status, responses[i].body)
+			response.Header = make(http.Header)
+			response.Header.Set("Content-Type", "application/json")
+			return response, nil
+		})
+
+		mapping, found, err := pc.FindAlternativeResource(context.Background(),
+			schema.GroupVersionKind{Group: "widgets.example.com", Version: "v2", Kind: "Widget"})
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Equal(t, schema.GroupVersionKind{Group: "widgets.example.com", Version: "v3", Kind: "Widget"}, mapping.GVK)
+		assert.Equal(t, []string{groupPath, requestedPath, alternativePath}, calls)
+	})
+
+	t.Run("keeps finalization unresolved when the advertised version disappears and no mapping is found", func(t *testing.T) {
+		responses := []struct {
+			path   string
+			status int
+			body   string
+		}{
+			{path: groupPath, status: http.StatusOK, body: groupDocument},
+			{path: requestedPath, status: http.StatusNotFound, body: "404 page not found"},
+			{path: alternativePath, status: http.StatusOK, body: noWidgetV3},
+		}
+		var calls []string
+		pc := newTestProxyClient(t, nil)
+		pc.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls = append(calls, req.URL.RequestURI())
+			i := len(calls) - 1
+			if i >= len(responses) || req.Method != http.MethodGet || req.URL.RequestURI() != responses[i].path {
+				return fakeResponse(http.StatusBadRequest, "unexpected discovery request"), nil
+			}
+			response := fakeResponse(responses[i].status, responses[i].body)
+			response.Header.Set("Content-Type", "application/json")
+			return response, nil
+		})
+
+		_, found, err := pc.FindAlternativeResource(context.Background(),
+			schema.GroupVersionKind{Group: "widgets.example.com", Version: "v2", Kind: "Widget"})
+		require.ErrorContains(t, err, "became unavailable during discovery; retry")
+		assert.False(t, found)
+		assert.Equal(t, []string{groupPath, requestedPath, alternativePath}, calls)
+	})
+
+	t.Run("a later retry can discover the resource through the newly advertised version", func(t *testing.T) {
+		responses := []struct {
+			path   string
+			status int
+			body   string
+		}{
+			{path: groupPath, status: http.StatusOK, body: groupDocument},
+			{path: requestedPath, status: http.StatusNotFound, body: "404 page not found"},
+			{path: alternativePath, status: http.StatusOK, body: noWidgetV3},
+			{path: groupPath, status: http.StatusOK, body: currentGroupDocument},
+			{path: requestedPath, status: http.StatusNotFound, body: "404 page not found"},
+			{path: alternativePath, status: http.StatusOK, body: widgetV3},
+		}
+		var calls []string
+		pc := newTestProxyClient(t, nil)
+		pc.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls = append(calls, req.URL.RequestURI())
+			i := len(calls) - 1
+			if i >= len(responses) || req.Method != http.MethodGet || req.URL.RequestURI() != responses[i].path {
+				return fakeResponse(http.StatusBadRequest, "unexpected discovery request"), nil
+			}
+			response := fakeResponse(responses[i].status, responses[i].body)
+			response.Header.Set("Content-Type", "application/json")
+			return response, nil
+		})
+
+		requested := schema.GroupVersionKind{Group: "widgets.example.com", Version: "v2", Kind: "Widget"}
+		_, found, err := pc.FindAlternativeResource(context.Background(), requested)
+		require.Error(t, err)
+		assert.False(t, found)
+
+		mapping, found, err := pc.FindAlternativeResource(context.Background(), requested)
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Equal(t, schema.GroupVersionKind{Group: "widgets.example.com", Version: "v3", Kind: "Widget"}, mapping.GVK)
+		assert.Equal(t, []string{groupPath, requestedPath, alternativePath, groupPath, requestedPath, alternativePath}, calls)
+	})
+}
+
+func TestProxyClientRequiresCurrentAggregatedDiscoveryForNamedAbsence(t *testing.T) {
+	const groupPath = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s/apis/widgets.example.com"
+	const aggregatePath = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s/apis"
+	const groupDocument = `{"name":"widgets.example.com","preferredVersion":{"groupVersion":"widgets.example.com/v3","version":"v3"},"versions":[{"groupVersion":"widgets.example.com/v2","version":"v2"},{"groupVersion":"widgets.example.com/v3","version":"v3"}]}`
+	const aggregateAccept = k8sdiscovery.AcceptV2 + "," + acceptAggregatedDiscoveryV2Beta1 + "," + k8sdiscovery.AcceptV1
+
+	tests := []struct {
+		name          string
+		aggregateType string
+		aggregateBody string
+		wantMapping   APIResourceMapping
+		wantFound     bool
+		wantError     string
+	}{
+		{
+			name:          "complete current resource discovery confirms genuine absence",
+			aggregateType: k8sdiscovery.AcceptV2,
+			aggregateBody: aggregatedDiscoveryDocument("widgets.example.com",
+				aggregatedDiscoveryVersion("v3", "Current", `[]`),
+				aggregatedDiscoveryVersion("v2", "Current", `[]`)),
+		},
+		{
+			name:          "current v2beta1 resource discovery confirms genuine absence",
+			aggregateType: acceptAggregatedDiscoveryV2Beta1,
+			aggregateBody: aggregatedDiscoveryDocumentWithAPIVersion("apidiscovery.k8s.io/v2beta1", "widgets.example.com",
+				aggregatedDiscoveryVersion("v3", "Current", `[]`),
+				aggregatedDiscoveryVersion("v2", "Current", `[]`)),
+		},
+		{
+			name:          "stale v2beta1 discovery cannot confirm genuine absence",
+			aggregateType: acceptAggregatedDiscoveryV2Beta1,
+			aggregateBody: aggregatedDiscoveryDocumentWithAPIVersion("apidiscovery.k8s.io/v2beta1", "widgets.example.com",
+				aggregatedDiscoveryVersion("v3", "Stale", `[]`),
+				aggregatedDiscoveryVersion("v2", "Current", `[]`)),
+			wantError: "cannot confirm resource absence",
+		},
+		{
+			name:          "resource-level discovery catches movement between an unchanged advertised version set",
+			aggregateType: k8sdiscovery.AcceptV2,
+			aggregateBody: aggregatedDiscoveryDocument("widgets.example.com",
+				aggregatedDiscoveryVersion("v3", "Current", `[{"resource":"widgets","responseKind":{"group":"widgets.example.com","version":"v3","kind":"Widget"},"scope":"Namespaced"}]`),
+				aggregatedDiscoveryVersion("v2", "Current", `[]`)),
+			wantMapping: APIResourceMapping{
+				GVK:        schema.GroupVersionKind{Group: "widgets.example.com", Version: "v3", Kind: "Widget"},
+				GVR:        schema.GroupVersionResource{Group: "widgets.example.com", Version: "v3", Resource: "widgets"},
+				Namespaced: true,
+			},
+			wantFound: true,
+		},
+		{
+			name:          "stale resource-level discovery cannot confirm absence",
+			aggregateType: k8sdiscovery.AcceptV2,
+			aggregateBody: aggregatedDiscoveryDocument("widgets.example.com",
+				aggregatedDiscoveryVersion("v3", "Stale", `[]`),
+				aggregatedDiscoveryVersion("v2", "Current", `[]`)),
+			wantError: "cannot confirm resource absence",
+		},
+		{
+			name:          "legacy response cannot confirm absence",
+			aggregateType: "application/json",
+			aggregateBody: `{"apiVersion":"v1","kind":"APIGroupList","groups":[]}`,
+			wantError:     "legacy or unsupported Content-Type",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			type response struct {
+				path   string
+				accept string
+				body   string
+				status int
+				ctype  string
+			}
+			responses := []response{
+				{path: groupPath, accept: "application/json", body: groupDocument, status: http.StatusOK, ctype: "application/json"},
+				{path: groupPath + "/v2", accept: "application/json", body: `{"groupVersion":"widgets.example.com/v2","resources":[{"name":"teams","kind":"Team","namespaced":true}]}`, status: http.StatusOK, ctype: "application/json"},
+				{path: groupPath + "/v3", accept: "application/json", body: `{"groupVersion":"widgets.example.com/v3","resources":[{"name":"teams","kind":"Team","namespaced":true}]}`, status: http.StatusOK, ctype: "application/json"},
+				{path: groupPath, accept: "application/json", body: groupDocument, status: http.StatusOK, ctype: "application/json"},
+				{path: aggregatePath, accept: aggregateAccept, body: tt.aggregateBody, status: http.StatusOK, ctype: tt.aggregateType},
+			}
+			var calls []string
+			pc := newTestProxyClient(t, nil)
+			pc.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				i := len(calls)
+				if i >= len(responses) || req.Method != http.MethodGet || req.URL.RequestURI() != responses[i].path || req.Header.Get("Accept") != responses[i].accept {
+					return fakeResponse(http.StatusBadRequest, "unexpected discovery request"), nil
+				}
+				calls = append(calls, req.URL.RequestURI())
+				result := fakeResponse(responses[i].status, responses[i].body)
+				result.Header.Set("Content-Type", responses[i].ctype)
+				return result, nil
+			})
+
+			mapping, found, err := pc.FindAlternativeResource(context.Background(),
+				schema.GroupVersionKind{Group: "widgets.example.com", Version: "v2", Kind: "Widget"})
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantFound, found)
+			assert.Equal(t, tt.wantMapping, mapping)
+			assert.Equal(t, []string{groupPath, groupPath + "/v2", groupPath + "/v3", groupPath, aggregatePath}, calls)
+		})
+	}
+}
+
+func TestProxyClientDiscoveryRequestHasBoundedContext(t *testing.T) {
+	var requestHadDeadline bool
+	var remaining time.Duration
+	pc := newTestProxyClient(t, nil)
+	pc.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		deadline, ok := req.Context().Deadline()
+		requestHadDeadline = ok
+		if ok {
+			remaining = time.Until(deadline)
+		}
+		response := fakeResponse(http.StatusOK, `{}`)
+		response.Header.Set("Content-Type", "application/json")
+		return response, nil
+	})
+
+	_, _, err := pc.getDiscoveryDocument(context.Background(), "/apis/widgets.example.com")
+	require.NoError(t, err)
+	assert.True(t, requestHadDeadline)
+	assert.Greater(t, remaining, time.Duration(0))
+	assert.LessOrEqual(t, remaining, discoveryRequestTimeout)
+}
+
+func TestProxyClientAlternativeResourceDiscoveryErrors(t *testing.T) {
+	pc := newTestProxyClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "discovery forbidden", http.StatusForbidden)
+	})
+
+	_, found, err := pc.FindAlternativeResource(context.Background(),
+		schema.GroupVersionKind{Group: "widgets.example.com", Version: "v1", Kind: "CleanupWidget"})
+	require.Error(t, err)
+	assert.False(t, found)
+	assert.Contains(t, err.Error(), "HTTP 403")
+}
+
+func TestProxyClientAlternativeResourceDiscoveryHTTPFailures(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+	}{
+		{name: "unauthorized", status: http.StatusUnauthorized},
+		{name: "forbidden", status: http.StatusForbidden},
+		{name: "throttled", status: http.StatusTooManyRequests},
+		{name: "server error", status: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pc := newTestProxyClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				http.Error(w, "discovery failed", tt.status)
+			})
+			_, found, err := pc.FindAlternativeResource(context.Background(),
+				schema.GroupVersionKind{Group: "widgets.example.com", Version: "v1", Kind: "Widget"})
+			require.Error(t, err)
+			assert.False(t, found)
+			assert.Contains(t, err.Error(), fmt.Sprintf("HTTP %d", tt.status))
+		})
+	}
+}
+
+func TestProxyClientAlternativeResourceDiscoveryTransportFailure(t *testing.T) {
+	pc := newTestProxyClient(t, nil)
+	pc.httpClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("target plane unavailable")
+	})
+
+	_, found, err := pc.FindAlternativeResource(context.Background(),
+		schema.GroupVersionKind{Group: "widgets.example.com", Version: "v1", Kind: "Widget"})
+	require.Error(t, err)
+	assert.False(t, found)
+	assert.Contains(t, err.Error(), "target plane unavailable")
+}
+
+func TestProxyClientAlternativeResourceDiscoveryGatewayRoute404(t *testing.T) {
+	tests := []struct {
+		name    string
+		body    string
+		wantErr bool
+	}{
+		{name: "empty agent route response", body: "", wantErr: true},
+		{name: "unexpected gateway body", body: "gateway route missing", wantErr: true},
+		{name: "wrapped gateway 404 is ambiguous", body: "upstream route unavailable: 404 page not found", wantErr: true},
+		{name: "kubernetes absent group", body: "404 page not found", wantErr: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pc := newTestProxyClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, tt.body)
+			})
+			_, found, err := pc.FindAlternativeResource(context.Background(),
+				schema.GroupVersionKind{Group: "widgets.example.com", Version: "v1", Kind: "Widget"})
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.False(t, found)
+				assert.Contains(t, err.Error(), "ambiguous API group discovery 404")
+			} else {
+				require.NoError(t, err)
+				assert.False(t, found)
+			}
+		})
+	}
+}
+
+func TestProxyClientAlternativeResourceDiscoveryRejectsMalformedDocuments(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == proxyPrefix+"/apis/people.example.com" {
+			_, _ = io.WriteString(w, `{"name":`)
+			return
+		}
+		http.Error(w, "unexpected path", http.StatusNotFound)
+	})
+
+	_, found, err := pc.FindAlternativeResource(context.Background(),
+		schema.GroupVersionKind{Group: "people.example.com", Version: "v1", Kind: "Person"})
+	require.Error(t, err)
+	assert.False(t, found)
+	assert.Contains(t, err.Error(), "failed to decode API group discovery")
+}
+
+func TestProxyClientDiscoversCoreResourceMapping(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case proxyPrefix + "/api":
+			_, _ = io.WriteString(w, `{"versions":["v1"]}`)
+		case proxyPrefix + "/api/v1":
+			_, _ = io.WriteString(w, `{"groupVersion":"v1","resources":[{"name":"configmaps","singularName":"configmap","namespaced":true,"kind":"ConfigMap","verbs":["get","list","delete"]}]}`)
+		default:
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	})
+
+	mapping, found, err := pc.FindAlternativeResource(context.Background(),
+		schema.GroupVersionKind{Group: "", Version: "v1", Kind: "ConfigMap"})
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, schema.GroupVersionResource{Group: "", Version: "v1", Resource: "configmaps"}, mapping.GVR)
+	assert.True(t, mapping.Namespaced)
+}
+
+func TestProxyClientMappingAwareDeletePreservesUIDAndClassifies404(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	tests := []struct {
+		name       string
+		body       string
+		wantErr    bool
+		wantErrMsg string
+	}{
+		{
+			name: "missing object is success",
+			body: `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","details":{"name":"gone","kind":"widgets"},"code":404}`,
+		},
+		{
+			name:       "matching object details with Forbidden reason",
+			body:       `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","details":{"name":"gone","kind":"widgets"},"code":404}`,
+			wantErr:    true,
+			wantErrMsg: "ambiguous HTTP 404",
+		},
+		{
+			name:       "missing namespace is not missing object",
+			body:       `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","message":"namespaces \"missing\" not found","details":{"name":"missing","kind":"namespaces"},"code":404}`,
+			wantErr:    true,
+			wantErrMsg: "namespaces",
+		},
+		{
+			name:       "unserved kind propagates",
+			body:       `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","message":"the server could not find the requested resource","code":404}`,
+			wantErr:    true,
+			wantErrMsg: "the server could not find",
+		},
+		{
+			name:       "gateway route ambiguity propagates",
+			body:       "404 page not found",
+			wantErr:    true,
+			wantErrMsg: "ambiguous HTTP 404",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodDelete, r.Method)
+				assert.Equal(t, proxyPrefix+"/apis/widgets.example.com/v2/namespaces/tenant/widgets/gone", r.URL.Path)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, tt.body)
+			})
+			mapping := APIResourceMapping{
+				GVK:        schema.GroupVersionKind{Group: "widgets.example.com", Version: "v2", Kind: "Widget"},
+				GVR:        schema.GroupVersionResource{Group: "widgets.example.com", Version: "v2", Resource: "widgets"},
+				Namespaced: true,
+			}
+			obj := &unstructured.Unstructured{}
+			obj.SetGroupVersionKind(mapping.GVK)
+			obj.SetNamespace("tenant")
+			obj.SetName("gone")
+			uid := types.UID("uid-gone")
+			err := pc.DeleteWithResourceMapping(context.Background(), obj, mapping, client.Preconditions{UID: &uid})
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErrMsg)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestProxyClientAlternativeResourceDiscoveryKeepsServedVersion(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case proxyPrefix + "/apis/people.example.com":
+			_, _ = io.WriteString(w, `{"name":"people.example.com","versions":[{"groupVersion":"people.example.com/v1","version":"v1"},{"groupVersion":"people.example.com/v2","version":"v2"}],"preferredVersion":{"groupVersion":"people.example.com/v2","version":"v2"}}`)
+		case proxyPrefix + "/apis/people.example.com/v1":
+			_, _ = io.WriteString(w, `{"groupVersion":"people.example.com/v1","resources":[{"name":"people","singularName":"person","namespaced":true,"kind":"Person","verbs":["get","list","delete"]}]}`)
+		case proxyPrefix + "/apis/people.example.com/v2":
+			_, _ = io.WriteString(w, `{"groupVersion":"people.example.com/v2","resources":[{"name":"people","singularName":"person","namespaced":true,"kind":"Person","verbs":["get","list","delete"]}]}`)
+		default:
+			http.Error(w, "unexpected path: "+r.URL.Path, http.StatusNotFound)
+		}
+	})
+
+	mapping, found, err := pc.FindAlternativeResource(context.Background(),
+		schema.GroupVersionKind{Group: "people.example.com", Version: "v1", Kind: "Person"})
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, schema.GroupVersionKind{Group: "people.example.com", Version: "v1", Kind: "Person"}, mapping.GVK)
+	assert.Equal(t, "people", mapping.GVR.Resource)
+}
+
+func TestProxyClientAlternativeResourceDiscoveryRejectsEmptyVersions(t *testing.T) {
+	const proxyPrefix = "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s"
+	pc := newTestProxyClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != proxyPrefix+"/apis/people.example.com" {
+			http.Error(w, "unexpected path: "+r.URL.Path, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"name":"people.example.com","versions":[]}`)
+	})
+
+	_, found, err := pc.FindAlternativeResource(context.Background(),
+		schema.GroupVersionKind{Group: "people.example.com", Version: "v1", Kind: "Person"})
+	require.Error(t, err)
+	assert.False(t, found)
+	assert.Contains(t, err.Error(), "advertised no versions")
+}
+
+func TestBuildListPathForDiscoveredClusterScopedResource(t *testing.T) {
+	pc := &ProxyClient{}
+	mapping := APIResourceMapping{
+		GVK:        schema.GroupVersionKind{Group: "people.example.com", Version: "v2", Kind: "Person"},
+		GVR:        schema.GroupVersionResource{Group: "people.example.com", Version: "v2", Resource: "people"},
+		Namespaced: false,
+	}
+
+	got, err := pc.buildListPathForMapping(mapping, "tenant")
+	require.NoError(t, err)
+	assert.Equal(t, "/apis/people.example.com/v2/people", got)
+}
+
 func TestProxyClientCreate(t *testing.T) {
 	t.Run("success updates object from response", func(t *testing.T) {
 		var capturedMethod, capturedContentType string
@@ -1169,6 +1856,12 @@ func TestProxyClientDelete(t *testing.T) {
 			opts:     []client.DeleteOption{client.Preconditions{ResourceVersion: ptr.To("42")}},
 			wantType: "application/json",
 			wantBody: `{"preconditions":{"resourceVersion":"42"}}`,
+		},
+		{
+			name:     "a UID and resourceVersion",
+			opts:     []client.DeleteOption{client.Preconditions{UID: ptr.To(types.UID("1234")), ResourceVersion: ptr.To("42")}},
+			wantType: "application/json",
+			wantBody: `{"preconditions":{"uid":"1234","resourceVersion":"42"}}`,
 		},
 		{
 			name: "several options",

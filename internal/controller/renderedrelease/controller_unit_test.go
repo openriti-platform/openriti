@@ -7,12 +7,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -24,6 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	openritiv1alpha1 "github.com/openriti-platform/openriti/api/v1alpha1"
+	kubernetesClient "github.com/openriti-platform/openriti/internal/clients/kubernetes"
 	"github.com/openriti-platform/openriti/internal/labels"
 )
 
@@ -397,6 +406,57 @@ func withLabel(all map[string]string, key, value string) map[string]string {
 func withoutLabel(all map[string]string, key string) map[string]string {
 	delete(all, key)
 	return all
+}
+
+func TestKeptAppliedKindsRetainsRecordedKindWhenLiveVersionChanges(t *testing.T) {
+	recorded := openritiv1alpha1.AppliedKind{Group: "widgets.example.com", Version: "v1", Kind: "Widget"}
+	v1 := unstructuredObj("widgets.example.com/v1", "Widget", "demo", "one")
+	v2 := unstructuredObj("widgets.example.com/v2", "Widget", "demo", "one")
+	terminating := v2.DeepCopy()
+	now := metav1.Now()
+	terminating.SetDeletionTimestamp(&now)
+	otherGroup := unstructuredObj("other.example.com/v2", "Widget", "demo", "one")
+	otherKind := unstructuredObj("widgets.example.com/v2", "Gadget", "demo", "one")
+
+	// The release applied v1 even when the plane now lists the same object through v2.
+	wantRecorded := []openritiv1alpha1.AppliedKind{recorded}
+	for _, tt := range []struct {
+		name    string
+		desired []*unstructured.Unstructured
+		live    []*unstructured.Unstructured
+		want    []openritiv1alpha1.AppliedKind
+	}{
+		{name: "live through v2", live: []*unstructured.Unstructured{v2}, want: wantRecorded},
+		{name: "terminating through v2", live: []*unstructured.Unstructured{terminating}, want: wantRecorded},
+		{name: "no longer desired or live"},
+		{name: "same kind in another group", live: []*unstructured.Unstructured{otherGroup}},
+		{name: "another kind in the same group", live: []*unstructured.Unstructured{otherKind}},
+		{name: "still desired through v1", desired: []*unstructured.Unstructured{v1}, want: wantRecorded},
+		{name: "still live through v1", live: []*unstructured.Unstructured{v1}, want: wantRecorded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := keptAppliedKinds([]openritiv1alpha1.AppliedKind{recorded}, tt.desired, tt.live)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("keptAppliedKinds() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWithKindsFromStatusesRetainsPreviouslyPublishedKinds(t *testing.T) {
+	current := openritiv1alpha1.AppliedKind{Version: "v1", Kind: "ConfigMap"}
+	previous := []openritiv1alpha1.RenderedManifestStatus{{
+		ID: "old-secret", Version: "v1", Kind: "Secret",
+	}}
+
+	got := withKindsFromStatuses([]openritiv1alpha1.AppliedKind{current}, previous)
+	want := []openritiv1alpha1.AppliedKind{
+		{Version: "v1", Kind: "ConfigMap"},
+		{Version: "v1", Kind: "Secret"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("withKindsFromStatuses() = %v, want %v", got, want)
+	}
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1974,6 +2034,350 @@ func TestBuildResourceStatusReadsDesiredVersionAndNamespace(t *testing.T) {
 	})
 }
 
+type giveBackPatchCall struct {
+	patchType string
+	mapping   *kubernetesClient.APIResourceMapping
+}
+
+type giveBackPatchTestClient struct {
+	client.Client
+	calls      []giveBackPatchCall
+	failOnCall int
+	failWith   error
+	onPatch    func(client.Object) error
+}
+
+func (c *giveBackPatchTestClient) Patch(_ context.Context, obj client.Object, patch client.Patch, _ ...client.PatchOption) error {
+	return c.recordPatch(obj, patch, nil)
+}
+
+func (c *giveBackPatchTestClient) PatchWithResourceMapping(_ context.Context, obj client.Object,
+	mapping kubernetesClient.APIResourceMapping, patch client.Patch, _ ...client.PatchOption) error {
+	return c.recordPatch(obj, patch, &mapping)
+}
+
+func (c *giveBackPatchTestClient) recordPatch(obj client.Object, patch client.Patch,
+	mapping *kubernetesClient.APIResourceMapping) error {
+	c.calls = append(c.calls, giveBackPatchCall{
+		patchType: string(patch.Type()), mapping: mapping,
+	})
+	if c.failOnCall == len(c.calls) {
+		return c.failWith
+	}
+	if c.onPatch != nil {
+		return c.onPatch(obj)
+	}
+	return nil
+}
+
+func TestCleanUpUsesDiscoveredMappingForBothGiveBackPatches(t *testing.T) {
+	mapping := kubernetesClient.APIResourceMapping{
+		GVK:        schema.GroupVersionKind{Group: "people.example.com", Version: "v2", Kind: "Person"},
+		GVR:        schema.GroupVersionResource{Group: "people.example.com", Version: "v2", Resource: "people"},
+		Namespaced: true,
+	}
+	type request struct {
+		method, path, rawQuery, fieldManager, contentType, body string
+		bodyErr                                                 error
+	}
+	var requests []request
+	response := &unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{}}}
+	response.SetGroupVersionKind(mapping.GVK)
+	response.SetName("alice")
+	response.SetNamespace("tenant")
+	response.SetUID("uid-1")
+	response.SetLabels(map[string]string{
+		labels.LabelKeyManagedBy:                 ControllerName,
+		labels.LabelKeyRenderedReleaseUID:        "release-uid",
+		labels.LabelKeyRenderedReleaseResourceID: "person",
+		labels.LabelKeyClaimed:                   "true",
+	})
+	responseBody, err := json.Marshal(response.Object)
+	require.NoError(t, err)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, bodyErr := io.ReadAll(r.Body)
+		requests = append(requests, request{
+			method: r.Method, path: r.URL.Path, rawQuery: r.URL.RawQuery,
+			fieldManager: r.URL.Query().Get("fieldManager"), contentType: r.Header.Get("Content-Type"),
+			body: string(body), bodyErr: bodyErr,
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(responseBody)
+	}))
+	t.Cleanup(server.Close)
+	plane, err := kubernetesClient.NewProxyClient(server.URL, "dataplane/test-plane", "test-ns", "test-cr", nil)
+	require.NoError(t, err)
+
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"metadata": map[string]any{
+			"name": "alice", "namespace": "tenant", "uid": "uid-1",
+			"labels": map[string]any{
+				labels.LabelKeyManagedBy:                 ControllerName,
+				labels.LabelKeyRenderedReleaseUID:        "release-uid",
+				labels.LabelKeyRenderedReleaseResourceID: "person",
+			},
+		},
+	}}
+	obj.SetGroupVersionKind(mapping.GVK)
+	r := &Reconciler{}
+
+	err = r.cleanUp(context.Background(), plane, cleanup{giveBack: []*unstructured.Unstructured{obj}},
+		map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping{mapping.GVK: mapping})
+	require.NoError(t, err)
+	require.Len(t, requests, 2)
+	wantPath := "/api/proxy/dataplane/test-plane/test-ns/test-cr/k8s/apis/people.example.com/v2/namespaces/tenant/people/alice"
+	for _, req := range requests {
+		assert.Equal(t, http.MethodPatch, req.method)
+		assert.Equal(t, wantPath, req.path)
+		assert.NoError(t, req.bodyErr)
+	}
+	assert.Equal(t, "renderedrelease-takeover", requests[0].fieldManager)
+	assert.Equal(t, "fieldManager=renderedrelease-takeover", requests[0].rawQuery)
+	assert.Equal(t, string(client.Apply.Type()), requests[0].contentType)
+	assert.Contains(t, requests[0].body, labels.LabelKeyClaimed)
+	assert.Empty(t, requests[1].rawQuery)
+	assert.Equal(t, "application/json-patch+json", requests[1].contentType)
+	assert.Contains(t, requests[1].body, `"/metadata/labels/openriti.dev~1claimed"`)
+}
+
+func TestCleanUpPropagatesNotFoundForGiveBackOfDiscoveredObject(t *testing.T) {
+	mapping := kubernetesClient.APIResourceMapping{
+		GVK:        schema.GroupVersionKind{Group: "people.example.com", Version: "v2", Kind: "Person"},
+		GVR:        schema.GroupVersionResource{Group: "people.example.com", Version: "v2", Resource: "people"},
+		Namespaced: true,
+	}
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"metadata": map[string]any{
+			"name": "alice", "namespace": "tenant", "uid": "uid-1",
+			"labels": map[string]any{labels.LabelKeyClaimed: "true"},
+		},
+	}}
+	obj.SetGroupVersionKind(mapping.GVK)
+	plane := &giveBackPatchTestClient{
+		failOnCall: 1,
+		failWith:   apierrors.NewNotFound(schema.GroupResource{Group: mapping.GVK.Group, Resource: mapping.GVR.Resource}, obj.GetName()),
+	}
+	r := &Reconciler{}
+
+	err := r.cleanUp(context.Background(), plane, cleanup{giveBack: []*unstructured.Unstructured{obj}},
+		map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping{mapping.GVK: mapping})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not found")
+	require.Len(t, plane.calls, 1)
+	require.NotNil(t, plane.calls[0].mapping)
+	assert.Equal(t, mapping, *plane.calls[0].mapping)
+	assert.Equal(t, "application/json-patch+json", plane.calls[0].patchType)
+}
+
+func TestGiveBackStopsWhenTrackingLabelsChangeDuringClaimApply(t *testing.T) {
+	mapping := kubernetesClient.APIResourceMapping{
+		GVK:        schema.GroupVersionKind{Group: "people.example.com", Version: "v2", Kind: "Person"},
+		GVR:        schema.GroupVersionResource{Group: "people.example.com", Version: "v2", Resource: "people"},
+		Namespaced: true,
+	}
+
+	for _, mapped := range []bool{false, true} {
+		name := "ordinary"
+		if mapped {
+			name = "mapped"
+		}
+		t.Run(name, func(t *testing.T) {
+			listedLabels := map[string]string{
+				labels.LabelKeyManagedBy:                 ControllerName,
+				labels.LabelKeyRenderedReleaseResourceID: "person",
+				labels.LabelKeyRenderedReleaseUID:        "old-release-uid",
+				labels.LabelKeyRenderedReleaseName:       "old-release",
+				labels.LabelKeyRenderedReleaseNamespace:  "releases",
+			}
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"metadata": map[string]any{"name": "alice", "namespace": "tenant", "uid": "uid-1"},
+			}}
+			obj.SetGroupVersionKind(mapping.GVK)
+			obj.SetLabels(listedLabels)
+
+			plane := &giveBackPatchTestClient{onPatch: func(obj client.Object) error {
+				returned := obj.(*unstructured.Unstructured)
+				responseLabels := make(map[string]string, len(listedLabels)+1)
+				for key, value := range listedLabels {
+					responseLabels[key] = value
+				}
+				responseLabels[labels.LabelKeyClaimed] = "true"
+				responseLabels[labels.LabelKeyRenderedReleaseUID] = "successor-release-uid"
+				returned.SetLabels(responseLabels)
+				return nil
+			}}
+			mappings := map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping(nil)
+			if mapped {
+				mappings = map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping{mapping.GVK: mapping}
+			}
+
+			err := (&Reconciler{}).cleanUp(context.Background(), plane,
+				cleanup{giveBack: []*unstructured.Unstructured{obj}}, mappings)
+			require.ErrorContains(t, err, "tracking labels changed while adding the claimed label")
+			require.Len(t, plane.calls, 1, "do not send the give-back JSON Patch after ownership changes")
+			assert.Equal(t, string(client.Apply.Type()), plane.calls[0].patchType)
+			if mapped {
+				require.NotNil(t, plane.calls[0].mapping)
+				assert.Equal(t, mapping, *plane.calls[0].mapping)
+			} else {
+				assert.Nil(t, plane.calls[0].mapping)
+			}
+		})
+	}
+}
+
+type cleanupDeleteTestClient struct {
+	client.Client
+	ordinaryPreconditions []metav1.Preconditions
+	mappedPreconditions   []metav1.Preconditions
+}
+
+func (c *cleanupDeleteTestClient) Delete(_ context.Context, _ client.Object, opts ...client.DeleteOption) error {
+	c.ordinaryPreconditions = append(c.ordinaryPreconditions, deletePreconditions(opts...))
+	return nil
+}
+
+func (c *cleanupDeleteTestClient) DeleteWithResourceMapping(_ context.Context, _ client.Object,
+	_ kubernetesClient.APIResourceMapping, opts ...client.DeleteOption) error {
+	c.mappedPreconditions = append(c.mappedPreconditions, deletePreconditions(opts...))
+	return nil
+}
+
+func deletePreconditions(opts ...client.DeleteOption) metav1.Preconditions {
+	deleteOptions := &client.DeleteOptions{}
+	for _, opt := range opts {
+		opt.ApplyToDelete(deleteOptions)
+	}
+	if deleteOptions.Preconditions == nil {
+		return metav1.Preconditions{}
+	}
+	return *deleteOptions.Preconditions
+}
+
+func TestDeleteResourcesIncludesUIDAndResourceVersionPreconditions(t *testing.T) {
+	mapping := kubernetesClient.APIResourceMapping{
+		GVK:        schema.GroupVersionKind{Group: "widgets.example.com", Version: "v2", Kind: "Widget"},
+		GVR:        schema.GroupVersionResource{Group: "widgets.example.com", Version: "v2", Resource: "widgets"},
+		Namespaced: true,
+	}
+
+	for _, mapped := range []bool{false, true} {
+		name := "ordinary"
+		mappings := map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping(nil)
+		if mapped {
+			name = "mapping-aware"
+			mappings = map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping{mapping.GVK: mapping}
+		}
+		t.Run(name, func(t *testing.T) {
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"metadata": map[string]any{
+					"name": "stale", "namespace": "tenant", "uid": "uid-1", "resourceVersion": "42",
+					"labels": map[string]any{labels.LabelKeyRenderedReleaseResourceID: "stale"},
+				},
+			}}
+			obj.SetGroupVersionKind(mapping.GVK)
+			plane := &cleanupDeleteTestClient{}
+
+			err := (&Reconciler{}).deleteResources(context.Background(), plane, []*unstructured.Unstructured{obj}, mappings)
+			require.NoError(t, err)
+			calls := plane.ordinaryPreconditions
+			if mapped {
+				calls = plane.mappedPreconditions
+				assert.Empty(t, plane.ordinaryPreconditions)
+			} else {
+				assert.Empty(t, plane.mappedPreconditions)
+			}
+			require.Len(t, calls, 1)
+			require.NotNil(t, calls[0].UID)
+			require.NotNil(t, calls[0].ResourceVersion)
+			assert.Equal(t, "uid-1", string(*calls[0].UID))
+			assert.Equal(t, "42", *calls[0].ResourceVersion)
+		})
+	}
+}
+
+func TestDeleteResourcesRejectsMissingDeletePreconditions(t *testing.T) {
+	mapping := kubernetesClient.APIResourceMapping{
+		GVK:        schema.GroupVersionKind{Group: "widgets.example.com", Version: "v2", Kind: "Widget"},
+		GVR:        schema.GroupVersionResource{Group: "widgets.example.com", Version: "v2", Resource: "widgets"},
+		Namespaced: true,
+	}
+
+	for _, tc := range []struct {
+		name            string
+		uid             string
+		resourceVersion string
+		mapped          bool
+	}{
+		{name: "ordinary missing UID", resourceVersion: "42"},
+		{name: "ordinary missing resourceVersion", uid: "uid-1"},
+		{name: "mapped missing UID", resourceVersion: "42", mapped: true},
+		{name: "mapped missing resourceVersion", uid: "uid-1", mapped: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			metadata := map[string]any{"name": "stale", "namespace": "tenant"}
+			if tc.uid != "" {
+				metadata["uid"] = tc.uid
+			}
+			if tc.resourceVersion != "" {
+				metadata["resourceVersion"] = tc.resourceVersion
+			}
+			obj := &unstructured.Unstructured{Object: map[string]any{"metadata": metadata}}
+			obj.SetGroupVersionKind(mapping.GVK)
+			mappings := map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping(nil)
+			if tc.mapped {
+				mappings = map[schema.GroupVersionKind]kubernetesClient.APIResourceMapping{mapping.GVK: mapping}
+			}
+			plane := &cleanupDeleteTestClient{}
+
+			err := (&Reconciler{}).deleteResources(context.Background(), plane, []*unstructured.Unstructured{obj}, mappings)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "without UID and resourceVersion preconditions")
+			assert.Empty(t, plane.ordinaryPreconditions)
+			assert.Empty(t, plane.mappedPreconditions)
+		})
+	}
+}
+
+type ambiguousDiscoveryClient struct {
+	client.Client
+}
+
+func (c *ambiguousDiscoveryClient) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	return apierrors.NewNotFound(schema.GroupResource{Group: "widgets.example.com", Resource: "widgets"}, "")
+}
+
+func (c *ambiguousDiscoveryClient) FindAlternativeResource(context.Context, schema.GroupVersionKind) (kubernetesClient.APIResourceMapping, bool, error) {
+	return kubernetesClient.APIResourceMapping{}, false, fmt.Errorf("ambiguous API group discovery 404: empty 404 response")
+}
+
+func (c *ambiguousDiscoveryClient) ListWithResourceMapping(context.Context, client.ObjectList, kubernetesClient.APIResourceMapping, ...client.ListOption) error {
+	return nil
+}
+
+func TestListLiveResourcesByGVKsDiscovery404DoesNotReturnEmptyCleanup(t *testing.T) {
+	ctx := context.Background()
+	release := &openritiv1alpha1.RenderedRelease{ObjectMeta: metav1.ObjectMeta{UID: "rr-uid-1"}}
+	gvk := schema.GroupVersionKind{Group: "widgets.example.com", Version: "v1", Kind: "Widget"}
+	base := fake.NewClientBuilder().Build()
+	plane := &ambiguousDiscoveryClient{Client: base}
+
+	r := &Reconciler{}
+	live, mappings, err := r.listLiveResourcesByGVKs(ctx, plane, release, []schema.GroupVersionKind{gvk})
+	if err == nil {
+		t.Fatal("expected ambiguous discovery 404 to fail cleanup")
+	}
+	if live != nil {
+		t.Fatalf("live resources = %v, want nil on discovery failure", live)
+	}
+	if mappings != nil {
+		t.Fatalf("mappings = %v, want nil on discovery failure", mappings)
+	}
+	if !strings.Contains(err.Error(), "ambiguous API group discovery 404") {
+		t.Fatalf("error = %v, want ambiguous discovery 404", err)
+	}
+}
+
 // TestListLiveResourcesByGVKsStampsListedGVK pins that every live item carries
 // the GVK it was listed under, which identity matching relies on. The
 // unstructured decoder only fills an item's kind and apiVersion when the item
@@ -2011,7 +2415,7 @@ func TestListLiveResourcesByGVKsStampsListedGVK(t *testing.T) {
 	}).Build()
 
 	r := &Reconciler{}
-	live, err := r.listLiveResourcesByGVKs(ctx, planeClient, release, []schema.GroupVersionKind{configMapGVK})
+	live, _, err := r.listLiveResourcesByGVKs(ctx, planeClient, release, []schema.GroupVersionKind{configMapGVK})
 	if err != nil {
 		t.Fatalf("listLiveResourcesByGVKs: %v", err)
 	}
