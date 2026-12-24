@@ -4,7 +4,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Discriminator, Field
+from pydantic import BaseModel, Discriminator, Field, field_validator
 
 
 class ConfidenceLevel(StrEnum):
@@ -23,6 +23,15 @@ class LogLevel(StrEnum):
     INFO = "INFO"
     DEBUG = "DEBUG"
     UNDEFINED = "UNDEFINED"
+
+
+_LOG_LEVEL_ALIASES = {
+    "FATAL": LogLevel.ERROR,
+    "CRITICAL": LogLevel.ERROR,
+    "PANIC": LogLevel.ERROR,
+    "WARNING": LogLevel.WARN,
+    "TRACE": LogLevel.DEBUG,
+}
 
 
 class NoRootCauseOutcome(StrEnum):
@@ -83,6 +92,21 @@ class LogLine(BaseModel):
     timestamp: str = Field(..., description="ISO 8601 timestamp when the log was emitted")
     level: LogLevel = Field(..., description="Log severity level")
     log: str = Field(..., description="The log message content")
+
+    @field_validator("level", mode="before")
+    @classmethod
+    def normalize_level(cls, value: object) -> object:
+        if isinstance(value, LogLevel):
+            return value
+        if not isinstance(value, str):
+            return value
+
+        normalized = value.strip().upper()
+        normalized = _LOG_LEVEL_ALIASES.get(normalized, normalized)
+        try:
+            return LogLevel(normalized)
+        except ValueError:
+            return LogLevel.UNDEFINED
 
 
 class LogEvidence(BaseModel):
