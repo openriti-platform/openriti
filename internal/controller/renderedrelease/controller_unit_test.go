@@ -2131,6 +2131,44 @@ func TestListLiveResourcesByGVKsListsOnlyReleaseNamespaces(t *testing.T) {
 	}
 }
 
+// TestListLiveResourcesByGVKsSkipsKubeSystemSecrets pins that a release rendering into
+// kube-system still finds its objects: the cluster-gateway refuses to list Secrets there,
+// and a refused list would fail every reconcile and the finalizer.
+func TestListLiveResourcesByGVKsSkipsKubeSystemSecrets(t *testing.T) {
+	secretGVK := schema.GroupVersionKind{Version: "v1", Kind: "Secret"}
+	configMapGVK := schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}
+	release := &openritiv1alpha1.RenderedRelease{
+		ObjectMeta: metav1.ObjectMeta{UID: "rr-uid-kube-system"},
+		Status: openritiv1alpha1.RenderedReleaseStatus{Resources: []openritiv1alpha1.RenderedManifestStatus{
+			{Version: "v1", Kind: "ConfigMap", Namespace: "kube-system", Name: "cfg"},
+			{Version: "v1", Kind: "Secret", Namespace: "dp-ns", Name: "creds"},
+		}},
+	}
+
+	var listed []string
+	planeClient := fake.NewClientBuilder().WithInterceptorFuncs(interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			namespace := (&client.ListOptions{}).ApplyOptions(opts).Namespace
+			kind := list.GetObjectKind().GroupVersionKind().Kind
+			if kind == "SecretList" && (namespace == "" || namespace == "kube-system") {
+				return apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "", fmt.Errorf("access to path is blocked"))
+			}
+			listed = append(listed, kind+"@"+namespace)
+			return c.List(ctx, list, opts...)
+		},
+	}).Build()
+
+	r := &Reconciler{}
+	if _, err := r.listLiveResourcesByGVKs(context.Background(), planeClient, release,
+		[]schema.GroupVersionKind{secretGVK, configMapGVK}); err != nil {
+		t.Fatalf("listLiveResourcesByGVKs: %v", err)
+	}
+	want := []string{"SecretList@dp-ns", "ConfigMapList@dp-ns", "ConfigMapList@kube-system"}
+	if !slices.Equal(listed, want) {
+		t.Errorf("lists = %v, want %v", listed, want)
+	}
+}
+
 // TestReleaseScope pins where a release looks for its objects: in the namespaces its
 // spec and status name, and cluster-wide for Namespace, for kinds rendered without one,
 // and for kinds only status.appliedKinds records, except ServiceAccount and Secret. A
@@ -2143,6 +2181,7 @@ func TestReleaseScope(t *testing.T) {
 		Spec: openritiv1alpha1.RenderedReleaseSpec{Resources: []openritiv1alpha1.RenderedManifest{
 			manifest(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"a","namespace":"ns-b"}}`),
 			manifest(`{"apiVersion":"example.com/v1","kind":"ClusterWidget","metadata":{"name":"w"}}`),
+			manifest(`{"apiVersion":"v1","kind":"Secret","metadata":{"name":"no-namespace"}}`),
 			manifest(`not json`),
 			{ID: "no-object"},
 		}},

@@ -749,6 +749,11 @@ func (r *Reconciler) listLiveResourcesByGVKs(ctx context.Context, planeClient cl
 			listIn = []string{metav1.NamespaceAll}
 		}
 		for _, namespace := range listIn {
+			// The cluster-gateway refuses kube-system Secrets, so a release can have none
+			// there, and a refused list would fail the whole pass.
+			if namespace == metav1.NamespaceSystem && gvk.GroupKind() == secretGroupKind {
+				continue
+			}
 			list := &unstructured.UnstructuredList{}
 			list.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
 			if err := planeClient.List(ctx, list, &client.ListOptions{
@@ -821,15 +826,17 @@ func releaseScope(release *openritiv1alpha1.RenderedRelease) ([]string, sets.Set
 	}
 	for _, kind := range release.Status.AppliedKinds {
 		gk := schema.GroupKind{Group: kind.Group, Kind: kind.Kind}
-		if !recorded.Has(gk) && !namespacedOnlyKinds.Has(gk) {
+		if !recorded.Has(gk) {
 			clusterWide.Insert(gk)
 		}
 	}
-	return sets.List(namespaces), clusterWide
+	return sets.List(namespaces), clusterWide.Difference(namespacedOnlyKinds)
 }
 
+var secretGroupKind = schema.GroupKind{Kind: "Secret"}
+
 // namespacedOnlyKinds are the kinds the cluster-gateway refuses to list cluster-wide.
-var namespacedOnlyKinds = sets.New(schema.GroupKind{Kind: "Secret"}, schema.GroupKind{Kind: "ServiceAccount"})
+var namespacedOnlyKinds = sets.New(secretGroupKind, schema.GroupKind{Kind: "ServiceAccount"})
 
 // getStableRequeueInterval returns the requeue interval for stable resources: the
 // release's spec.interval when set, else defaultInterval, else DefaultStableInterval.
