@@ -213,16 +213,16 @@ Validate that placeholder .invalid hostnames have been replaced with real domain
 {{- if .Values.gateway.tlsPassthrough.enabled -}}
   {{- $ports = append $ports (int .Values.gateway.tlsPassthrough.port) -}}
 {{- end -}}
-{{- if ne (len $ports) (len (uniq $ports)) -}}
+{{- if and .Values.gateway.enabled (ne (len $ports) (len (uniq $ports))) -}}
   {{- fail "gateway listener ports (httpPort, httpsPort, tlsPassthrough.port) must be unique across all enabled listeners." -}}
 {{- end -}}
-{{- if .Values.gateway.tls.enabled -}}
+{{- if and .Values.gateway.enabled .Values.gateway.tls.enabled -}}
   {{- $hostname := .Values.gateway.tls.hostname | default "" -}}
   {{- if contains ".invalid" $hostname -}}
     {{- fail "gateway.tls.hostname contains placeholder domain (.invalid). Set a real domain." -}}
   {{- end -}}
 {{- end -}}
-{{- if .Values.gateway.tlsPassthrough.enabled -}}
+{{- if and .Values.gateway.enabled .Values.gateway.tlsPassthrough.enabled -}}
   {{- $tpHostname := .Values.gateway.tlsPassthrough.hostname | default "" -}}
   {{- if contains ".invalid" $tpHostname -}}
     {{- fail "gateway.tlsPassthrough.hostname contains placeholder domain (.invalid). Set a real domain." -}}
