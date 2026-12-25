@@ -4,6 +4,7 @@
 package component
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -134,6 +135,43 @@ func TestNewExecCmdArgParsing(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantComp, capturedComp)
 			assert.Equal(t, tt.wantCmdLen, len(capturedCmd))
+		})
+	}
+}
+
+func TestExecStreams(t *testing.T) {
+	const warning = "Unable to use a TTY - input is not a terminal\n"
+
+	tests := []struct {
+		name            string
+		args            []string
+		stdinIsTerminal bool
+		wantTTY         bool
+		wantStdin       bool
+		wantWarning     string
+	}{
+		{name: "default in a terminal", stdinIsTerminal: true, wantTTY: true, wantStdin: true},
+		{name: "default without a terminal", wantStdin: true},
+		{name: "-it in a terminal", args: []string{"-it"}, stdinIsTerminal: true, wantTTY: true, wantStdin: true},
+		{name: "-it without a terminal", args: []string{"-it"}, wantStdin: true, wantWarning: warning},
+		{name: "-t without a terminal", args: []string{"-t"}, wantWarning: warning},
+		{name: "-i without a terminal", args: []string{"-i"}, wantStdin: true},
+		{name: "-i in a terminal", args: []string{"-i"}, stdinIsTerminal: true, wantStdin: true},
+		{name: "both off", args: []string{"--tty=false", "--stdin=false"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := newExecCmd(func() (client.Interface, error) { return nil, nil })
+			var stderr bytes.Buffer
+			cmd.SetErr(&stderr)
+			require.NoError(t, cmd.ParseFlags(tt.args))
+
+			tty, stdin := execStreams(cmd, tt.stdinIsTerminal)
+
+			assert.Equal(t, tt.wantTTY, tty)
+			assert.Equal(t, tt.wantStdin, stdin)
+			assert.Equal(t, tt.wantWarning, stderr.String())
 		})
 	}
 }
