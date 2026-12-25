@@ -5,6 +5,7 @@ package dataplane
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openriti-platform/openriti/internal/openriti-api/api/gen"
+	"github.com/openriti-platform/openriti/internal/riti/resources/client"
 	"github.com/openriti-platform/openriti/internal/riti/resources/client/mocks"
 	"github.com/openriti-platform/openriti/internal/riti/testutil"
 )
@@ -190,10 +192,40 @@ func TestDelete_APIError(t *testing.T) {
 func TestDelete_Success(t *testing.T) {
 	mc := mocks.NewMockInterface(t)
 	mc.EXPECT().DeleteDataPlane(mock.Anything, "my-org", "dp-prod").Return(nil)
+	mc.EXPECT().GetDataPlane(mock.Anything, "my-org", "dp-prod").Return(nil, &client.APIError{StatusCode: http.StatusNotFound})
 
 	dp := New(mc)
 	out := testutil.CaptureStdout(t, func() {
 		require.NoError(t, dp.Delete(DeleteParams{Namespace: "my-org", DataPlaneName: "dp-prod"}))
 	})
 	assert.Contains(t, out, "DataPlane 'dp-prod' deleted")
+}
+
+func TestDelete_Blocked(t *testing.T) {
+	now := time.Now()
+	message := "Deletion blocked: still in use"
+	mc := mocks.NewMockInterface(t)
+	mc.EXPECT().DeleteDataPlane(mock.Anything, "my-org", "dp-prod").Return(nil)
+	mc.EXPECT().GetDataPlane(mock.Anything, "my-org", "dp-prod").Return(&gen.DataPlane{
+		Metadata: gen.ObjectMeta{Name: "dp-prod", DeletionTimestamp: &now},
+		Status: &gen.DataPlaneStatus{Conditions: &[]gen.Condition{
+			{Type: "Finalizing", Status: "False", Reason: "DeletionBlocked", Message: &message},
+		}},
+	}, nil)
+
+	dp := New(mc)
+	out := testutil.CaptureStdout(t, func() {
+		require.NoError(t, dp.Delete(DeleteParams{Namespace: "my-org", DataPlaneName: "dp-prod"}))
+	})
+	assert.Equal(t, "DataPlane 'dp-prod' deletion requested; waiting: still in use\n", out)
+}
+
+func TestPrint_Terminating(t *testing.T) {
+	now := time.Now()
+	out := testutil.CaptureStdout(t, func() {
+		require.NoError(t, printList([]gen.DataPlane{
+			{Metadata: gen.ObjectMeta{Name: "dp-prod", CreationTimestamp: &now, DeletionTimestamp: &now}},
+		}))
+	})
+	assert.Contains(t, out, "(terminating)")
 }

@@ -5,6 +5,7 @@ package dataplane
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -123,6 +124,7 @@ func TestDeleteCmd_FactoryError(t *testing.T) {
 func TestDeleteCmd_Success(t *testing.T) {
 	mc := mocks.NewMockInterface(t)
 	mc.EXPECT().DeleteDataPlane(mock.Anything, mock.Anything, "primary").Return(nil)
+	mc.EXPECT().GetDataPlane(mock.Anything, mock.Anything, "primary").Return(nil, &client.APIError{StatusCode: http.StatusNotFound})
 
 	cmd := newDeleteCmd(mockFactory(mc))
 	require.NoError(t, cmd.Flags().Set("namespace", "acme-corp"))

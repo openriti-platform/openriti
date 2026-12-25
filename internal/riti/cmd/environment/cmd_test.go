@@ -5,6 +5,7 @@ package environment
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -123,6 +124,7 @@ func TestDeleteCmd_FactoryError(t *testing.T) {
 func TestDeleteCmd_Success(t *testing.T) {
 	mc := mocks.NewMockInterface(t)
 	mc.EXPECT().DeleteEnvironment(mock.Anything, mock.Anything, "dev").Return(nil)
+	mc.EXPECT().GetEnvironment(mock.Anything, mock.Anything, "dev").Return(nil, &client.APIError{StatusCode: http.StatusNotFound})
 
 	cmd := newDeleteCmd(mockFactory(mc))
 	require.NoError(t, cmd.Flags().Set("namespace", "acme-corp"))

@@ -79,7 +79,16 @@ func (c *ClusterDataPlane) Delete(params DeleteParams) error {
 		return err
 	}
 
-	fmt.Printf("ClusterDataPlane '%s' deleted\n", params.ClusterDataPlaneName)
+	utils.PrintDeletionResult(ctx, "ClusterDataPlane", params.ClusterDataPlaneName, func(ctx context.Context) (gen.ObjectMeta, *[]gen.Condition, error) {
+		result, err := c.client.GetClusterDataPlane(ctx, params.ClusterDataPlaneName)
+		if err != nil {
+			return gen.ObjectMeta{}, nil, err
+		}
+		if result.Status == nil {
+			return result.Metadata, nil, nil
+		}
+		return result.Metadata, result.Status.Conditions, nil
+	})
 	return nil
 }
 
@@ -93,13 +102,9 @@ func printList(items []gen.ClusterDataPlane) error {
 	fmt.Fprintln(w, "NAME\tAGE")
 
 	for _, cdp := range items {
-		age := ""
-		if cdp.Metadata.CreationTimestamp != nil {
-			age = utils.FormatAge(*cdp.Metadata.CreationTimestamp)
-		}
 		fmt.Fprintf(w, "%s\t%s\n",
 			cdp.Metadata.Name,
-			age)
+			utils.FormatAgeOrTerminating(cdp.Metadata))
 	}
 
 	return w.Flush()

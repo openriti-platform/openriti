@@ -82,6 +82,9 @@ func TestApiError(t *testing.T) {
 			if got := err.Error(); got != tt.wantMsg {
 				t.Errorf("apiError() = %q, want %q", got, tt.wantMsg)
 			}
+			if got, want := IsNotFound(fmt.Errorf("get: %w", err)), tt.statusCode == http.StatusNotFound; got != want {
+				t.Errorf("IsNotFound() = %v, want %v", got, want)
+			}
 		})
 	}
 }
