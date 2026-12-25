@@ -8,11 +8,13 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -27,6 +29,18 @@ func testReconciler() *Reconciler {
 		Scheme:   k8sClient.Scheme(),
 		Recorder: record.NewFakeRecorder(100),
 	}
+}
+
+// staleEnvironmentsClient is a client whose cache has not seen any environment yet.
+type staleEnvironmentsClient struct {
+	client.Client
+}
+
+func (c staleEnvironmentsClient) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if _, ok := list.(*openritiv1alpha1.EnvironmentList); ok {
+		return nil
+	}
+	return c.Client.List(ctx, list, opts...)
 }
 
 // newClusterDataPlane creates a ClusterDataPlane object with the required spec fields.
@@ -230,6 +244,117 @@ var _ = Describe("ClusterDataPlane Controller", func() {
 				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.ClusterDataPlane{})
 				return apierrors.IsNotFound(err)
 			}, "10s", "500ms").Should(BeTrue())
+		})
+	})
+
+	Context("When deleting a ClusterDataPlane that environments use", func() {
+		newNamespace := func() string {
+			ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "cdp-env-"}}
+			Expect(k8sClient.Create(ctx, ns)).To(Succeed())
+			return ns.Name
+		}
+
+		newEnvironment := func(namespace, name string, ref *openritiv1alpha1.DataPlaneRef) *openritiv1alpha1.Environment {
+			env := &openritiv1alpha1.Environment{
+				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+				Spec:       openritiv1alpha1.EnvironmentSpec{DataPlaneRef: ref},
+			}
+			Expect(k8sClient.Create(ctx, env)).To(Succeed())
+			DeferCleanup(func() { _ = k8sClient.Delete(ctx, env) })
+			return env
+		}
+
+		startDeletion := func(name string) types.NamespacedName {
+			nn := types.NamespacedName{Name: name}
+			cdp := newClusterDataPlaneWithFinalizer(name)
+			Expect(k8sClient.Create(ctx, cdp)).To(Succeed())
+			DeferCleanup(forceDeleteCDP, ctx, nn)
+			Expect(k8sClient.Delete(ctx, cdp)).To(Succeed())
+			return nn
+		}
+
+		expectBlockedWith := func(r *Reconciler, nn types.NamespacedName, message string) {
+			GinkgoHelper()
+			result, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: nn})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.RequeueAfter).To(Equal(controller.PlaneDeletionRetryInterval))
+
+			cdp := &openritiv1alpha1.ClusterDataPlane{}
+			Expect(k8sClient.Get(ctx, nn, cdp)).To(Succeed())
+			Expect(controllerutil.ContainsFinalizer(cdp, ClusterDataPlaneCleanupFinalizer)).To(BeTrue())
+			cond := apimeta.FindStatusCondition(cdp.Status.Conditions, string(controller.ConditionPlaneFinalizing))
+			Expect(cond).NotTo(BeNil())
+			Expect(cond.Status).To(Equal(metav1.ConditionFalse))
+			Expect(cond.Reason).To(Equal(string(controller.ReasonPlaneDeletionBlocked)))
+			Expect(cond.Message).To(Equal(message))
+		}
+
+		expectBlocked := func(nn types.NamespacedName, message string) {
+			GinkgoHelper()
+			expectBlockedWith(testReconciler(), nn, message)
+		}
+
+		expectDeleted := func(nn types.NamespacedName) {
+			GinkgoHelper()
+			_, err := testReconciler().Reconcile(ctx, reconcile.Request{NamespacedName: nn})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(apierrors.IsNotFound(k8sClient.Get(ctx, nn, &openritiv1alpha1.ClusterDataPlane{}))).To(BeTrue())
+		}
+
+		It("should wait until no environment in any namespace references it", func() {
+			const cdpName = "cdp-with-envs"
+			nsA, nsB := newNamespace(), newNamespace()
+			ref := &openritiv1alpha1.DataPlaneRef{Kind: openritiv1alpha1.DataPlaneRefKindClusterDataPlane, Name: cdpName}
+			envA := newEnvironment(nsA, "dev", ref)
+			envB := newEnvironment(nsB, "dev", ref)
+
+			// None of these use the plane.
+			newEnvironment(nsA, "other-plane", &openritiv1alpha1.DataPlaneRef{
+				Kind: openritiv1alpha1.DataPlaneRefKindClusterDataPlane, Name: "another-cdp",
+			})
+			newEnvironment(nsA, "same-name", &openritiv1alpha1.DataPlaneRef{
+				Kind: openritiv1alpha1.DataPlaneRefKindDataPlane, Name: cdpName,
+			})
+			newEnvironment(nsA, "no-ref", nil)
+
+			nn := startDeletion(cdpName)
+			expectBlocked(nn, "Deletion blocked: clusterdataplane is still referenced by 2 environment(s)")
+
+			Expect(k8sClient.Delete(ctx, envA)).To(Succeed())
+			expectBlocked(nn, "Deletion blocked: clusterdataplane is still referenced by 1 environment(s)")
+
+			Expect(k8sClient.Delete(ctx, envB)).To(Succeed())
+			expectDeleted(nn)
+		})
+
+		It("should count an environment that the cache has not seen yet", func() {
+			const cdpName = "cdp-with-new-env"
+			newEnvironment(newNamespace(), "dev", &openritiv1alpha1.DataPlaneRef{
+				Kind: openritiv1alpha1.DataPlaneRefKindClusterDataPlane, Name: cdpName,
+			})
+
+			r := testReconciler()
+			r.Client = staleEnvironmentsClient{Client: k8sClient}
+			r.APIReader = k8sClient
+			expectBlockedWith(r, startDeletion(cdpName), "Deletion blocked: clusterdataplane is still referenced by 1 environment(s)")
+		})
+
+		It("should count environments without a ref that fall back to the default ClusterDataPlane", func() {
+			withDefault, withoutDefault := newNamespace(), newNamespace()
+			dp := &openritiv1alpha1.DataPlane{
+				ObjectMeta: metav1.ObjectMeta{Name: controller.DefaultPlaneName, Namespace: withDefault},
+			}
+			Expect(k8sClient.Create(ctx, dp)).To(Succeed())
+			DeferCleanup(func() { _ = k8sClient.Delete(ctx, dp) })
+
+			newEnvironment(withDefault, "dev", nil)
+			env := newEnvironment(withoutDefault, "dev", nil)
+
+			nn := startDeletion(controller.DefaultPlaneName)
+			expectBlocked(nn, "Deletion blocked: clusterdataplane is still referenced by 1 environment(s)")
+
+			Expect(k8sClient.Delete(ctx, env)).To(Succeed())
+			expectDeleted(nn)
 		})
 	})
 
