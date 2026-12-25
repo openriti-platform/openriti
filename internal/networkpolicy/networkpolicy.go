@@ -126,7 +126,7 @@ func makeIngressRules(params ComponentPolicyParams) []any {
 			name: name,
 			port: map[string]any{
 				"protocol": l4Protocol(ep.EffectiveProtocol()),
-				"port":     int64(ep.Port),
+				"port":     int64(containerPort(ep)),
 			},
 			visibility: ep.Visibility, //nolint:staticcheck // deprecated field still supported for backward compatibility
 		})
@@ -241,6 +241,7 @@ func systemComponentIngressRule(ports []any) map[string]any {
 
 // ciliumPortEntry holds per-endpoint data for Cilium CNP generation.
 type ciliumPortEntry struct {
+	name       string
 	port       string
 	proto      string
 	isL7       bool
@@ -253,17 +254,21 @@ type ciliumPortEntry struct {
 // Non-proxied types (TCP, UDP) get L4-only rules.
 func makeCiliumComponentPolicies(params ComponentPolicyParams) []map[string]any {
 	entries := make([]ciliumPortEntry, 0, len(params.Endpoints))
-	for _, ep := range params.Endpoints {
+	for name, ep := range params.Endpoints {
 		entries = append(entries, ciliumPortEntry{
-			port:       strconv.Itoa(int(ep.Port)),
+			name:       name,
+			port:       strconv.Itoa(int(containerPort(ep))),
 			proto:      l4Protocol(ep.EffectiveProtocol()),
 			isL7:       isL7Proxied(ep.EffectiveProtocol()),
 			visibility: ep.Visibility, //nolint:staticcheck // deprecated field still supported for backward compatibility
 		})
 	}
-	// Sort by port for deterministic output.
+	// Sort by port, then name, for deterministic output: endpoints can share a container port.
 	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].port < entries[j].port
+		if entries[i].port != entries[j].port {
+			return entries[i].port < entries[j].port
+		}
+		return entries[i].name < entries[j].name
 	})
 
 	projectPorts := make([]ciliumPortEntry, 0, len(entries))
@@ -489,6 +494,15 @@ func ciliumToPorts(entries []ciliumPortEntry) []any {
 		toPorts = append(toPorts, map[string]any{"ports": l4Ports})
 	}
 	return toPorts
+}
+
+// containerPort returns the port the endpoint's container listens on, which is the one
+// a policy has to admit: policies see traffic after the Service has translated its port.
+func containerPort(ep openritiv1alpha1.WorkloadEndpoint) int32 {
+	if ep.TargetPort != 0 {
+		return ep.TargetPort
+	}
+	return ep.Port
 }
 
 // l4Protocol returns the transport protocol a policy port uses for an
