@@ -100,7 +100,9 @@ func (s *ObjectFieldStrategy) renderFieldsCommented(b *YAMLBuilder, schema *extv
 		prop := schema.Properties[name]
 		value := defaultedObj[name]
 
-		if prop.Type == typeObject && len(prop.Properties) > 0 {
+		if usesOneOf(&prop) {
+			b.addValueField(name, valueOrExample(value, &prop), true, WithLineComment(s.renderer.buildFieldComment(&prop)))
+		} else if prop.Type == typeObject && len(prop.Properties) > 0 {
 			// Nested object - show as "{}" if empty default, otherwise recurse
 			if isEmptyDefault(prop.Default) {
 				comment := s.renderer.buildFieldComment(&prop)
@@ -121,7 +123,7 @@ func (s *ObjectFieldStrategy) renderFieldsCommented(b *YAMLBuilder, schema *extv
 			if valueSlice, ok := value.([]any); ok && len(valueSlice) > 0 {
 				// Check if array contains complex types (objects/maps)
 				if s.isComplexArray(&prop, valueSlice) {
-					s.renderCommentedComplexArray(b, name, valueSlice, comment)
+					s.renderCommentedComplexArray(b, name, itemsOf(&prop), valueSlice, comment)
 				} else {
 					// Simple primitives - use AddCommentedArray
 					b.AddCommentedArray(name, valueSlice, WithLineComment(comment))
@@ -168,7 +170,7 @@ func (s *ObjectFieldStrategy) isComplexArray(arraySchema *extv1.JSONSchemaProps,
 }
 
 // renderCommentedComplexArray renders an array with complex types (objects/maps) as properly structured commented YAML.
-func (s *ObjectFieldStrategy) renderCommentedComplexArray(b *YAMLBuilder, name string, values []any, comment string) {
+func (s *ObjectFieldStrategy) renderCommentedComplexArray(b *YAMLBuilder, name string, itemSchema *extv1.JSONSchemaProps, values []any, comment string) {
 	// Create a commented sequence
 	sequenceNode := &yaml.Node{Kind: yaml.SequenceNode}
 	keyNode := &yaml.Node{Kind: yaml.ScalarNode, Value: name}
@@ -195,7 +197,13 @@ func (s *ObjectFieldStrategy) renderCommentedComplexArray(b *YAMLBuilder, name s
 
 			// Render object fields
 			for _, k := range sortedKeys(itemMap) {
-				itemBuilder.AddField(k, formatDefaultValue(itemMap[k]))
+				var opts []FieldOption
+				if itemSchema != nil {
+					if prop := itemSchema.Properties[k]; usesOneOf(&prop) {
+						opts = append(opts, WithLineComment(s.renderer.buildFieldComment(&prop)))
+					}
+				}
+				itemBuilder.addValueField(k, itemMap[k], false, opts...)
 			}
 
 			sequenceNode.Content = append(sequenceNode.Content, itemNode)

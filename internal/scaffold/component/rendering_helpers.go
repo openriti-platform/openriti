@@ -27,6 +27,14 @@ func allChildrenOptional(schema *extv1.JSONSchemaProps) bool {
 
 // generateExampleValueForType creates an example value based on the schema type.
 func generateExampleValueForType(schema *extv1.JSONSchemaProps) any {
+	if usesOneOf(schema) {
+		return generateExampleValueForOption(schema)
+	}
+	return generateExampleValueForPlainType(schema)
+}
+
+// generateExampleValueForPlainType creates an example value from the type alone.
+func generateExampleValueForPlainType(schema *extv1.JSONSchemaProps) any {
 	switch schema.Type {
 	case typeString:
 		return "example"

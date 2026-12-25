@@ -74,6 +74,76 @@ func TestGenerator_EscapingQuoting(t *testing.T) {
 	runFixtureTest(t, "escaping_quoting")
 }
 
+func TestGenerator_OneOf(t *testing.T) {
+	runFixtureTest(t, "one_of")
+}
+
+// TestGenerator_BuiltIns scaffolds every component type, trait and workflow that ships with OpenRiti.
+func TestGenerator_BuiltIns(t *testing.T) {
+	samples := filepath.Join("..", "..", "..", "samples", "getting-started")
+	all := &Options{IncludeAllFields: true, IncludeFieldDescriptions: true, IncludeStructuralComments: true, IncludeWorkflow: true}
+	seen := map[string]int{}
+
+	for _, dir := range []string{"component-types", "component-traits", "ci-workflows"} {
+		files, err := filepath.Glob(filepath.Join(samples, dir, "*.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			t.Run(dir+"/"+filepath.Base(file), func(t *testing.T) {
+				data, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				componentType := &corev1alpha1.ComponentType{}
+				var traits []*corev1alpha1.Trait
+				var workflow *corev1alpha1.Workflow
+
+				// The cluster-scoped kinds keep their parameters in the same place as the namespaced ones.
+				var doc map[string]any
+				if err := yaml.Unmarshal(data, &doc); err != nil {
+					t.Fatal(err)
+				}
+				kind, _ := doc["kind"].(string)
+				switch kind {
+				case "ClusterComponentType":
+					err = remarshal(doc, componentType)
+				case "ClusterTrait":
+					traits = append(traits, &corev1alpha1.Trait{})
+					err = remarshal(doc, traits[0])
+				case "ClusterWorkflow":
+					workflow = &corev1alpha1.Workflow{}
+					err = remarshal(doc, workflow)
+				default:
+					t.Fatalf("unexpected kind %q", kind)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				seen[kind]++
+
+				for _, opts := range []*Options{all, {IncludeWorkflow: true}} {
+					generator, err := NewGenerator(componentType, traits, workflow, opts)
+					if err != nil {
+						t.Fatalf("NewGenerator() failed: %v", err)
+					}
+					generated, err := generator.Generate()
+					if err != nil {
+						t.Fatalf("Generate() failed: %v", err)
+					}
+					validateGeneratedOutput(t, generated, componentType, traits, workflow)
+				}
+			})
+		}
+	}
+
+	for _, kind := range []string{"ClusterComponentType", "ClusterTrait", "ClusterWorkflow"} {
+		if seen[kind] == 0 {
+			t.Errorf("no %s found in %s", kind, samples)
+		}
+	}
+}
+
 // runFixtureTest loads input/want YAML files and runs the generator test.
 // Input files use --- to separate YAML documents:
 // - First document: Options (no apiVersion/kind)

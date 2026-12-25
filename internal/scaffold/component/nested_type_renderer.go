@@ -160,7 +160,7 @@ func (r *NestedTypeRenderer) RenderArrayOfMaps(b *YAMLBuilder, name string, item
 		// Render actual values if provided, otherwise generate examples
 		if itemMap, ok := item.(map[string]any); ok && len(itemMap) > 0 {
 			for _, k := range sortedKeys(itemMap) {
-				itemBuilder.AddField(k, formatDefaultValue(itemMap[k]))
+				r.addDefaultField(itemBuilder, k, itemMap[k], itemSchema.AdditionalProperties.Schema)
 			}
 		} else {
 			r.renderMapEntries(itemBuilder, itemSchema.AdditionalProperties.Schema)
@@ -222,12 +222,12 @@ func (r *NestedTypeRenderer) RenderArrayOfCustomType(b *YAMLBuilder, name string
 			if len(itemMap) > 0 {
 				// Render actual default values
 				for _, k := range sortedPropertyNames(itemSchema.Properties) {
+					prop := itemSchema.Properties[k]
 					if v, ok := itemMap[k]; ok {
-						itemBuilder.AddField(k, formatDefaultValue(v))
+						r.addDefaultField(itemBuilder, k, v, &prop)
 					} else {
 						// Field not in default - generate example
-						prop := itemSchema.Properties[k]
-						itemBuilder.AddField(k, formatDefaultValue(generateExampleValueForType(&prop)))
+						r.addExampleField(itemBuilder, k, &prop)
 					}
 				}
 			} else {
@@ -282,7 +282,27 @@ func (r *NestedTypeRenderer) renderExampleFields(b *YAMLBuilder, schema *extv1.J
 
 	for _, propName := range propNames {
 		prop := schema.Properties[propName]
-		exampleValue := generateExampleValueForType(&prop)
-		b.AddField(propName, formatDefaultValue(exampleValue))
+		r.addExampleField(b, propName, &prop)
 	}
+}
+
+// addDefaultField adds a field with a value from a default, which may be an object or array.
+func (r *NestedTypeRenderer) addDefaultField(b *YAMLBuilder, name string, value any, schema *extv1.JSONSchemaProps) {
+	_, isObject := value.(map[string]any)
+	_, isArray := value.([]any)
+	if isObject || isArray || usesOneOf(schema) {
+		b.addValueField(name, value, false, WithLineComment(r.renderer.buildFieldComment(schema)))
+		return
+	}
+	b.AddField(name, formatDefaultValue(value))
+}
+
+// addExampleField adds a field with an example value for its schema.
+func (r *NestedTypeRenderer) addExampleField(b *YAMLBuilder, name string, schema *extv1.JSONSchemaProps) {
+	value := generateExampleValueForType(schema)
+	if usesOneOf(schema) {
+		b.addValueField(name, value, false, WithLineComment(r.renderer.buildFieldComment(schema)))
+		return
+	}
+	b.AddField(name, formatDefaultValue(value))
 }

@@ -117,15 +117,11 @@ func (g *Generator) generateProject(jsonSchema *extv1.JSONSchemaProps, defaulted
 			b.AddField("name", g.opts.ProjectTypeName)
 		}, typeOpts...)
 
-		if jsonSchema != nil && len(jsonSchema.Properties) > 0 {
-			var paramOpts []render.FieldOption
-			if g.opts.IncludeStructuralComments {
-				paramOpts = append(paramOpts, render.WithHeadComment("\nParameters for the project type"))
-			}
-			b.InMapping("parameters", func(b *render.YAMLBuilder) {
-				g.renderer.RenderFields(b, jsonSchema, defaultedObj, 0)
-			}, paramOpts...)
+		var paramOpts []render.FieldOption
+		if g.opts.IncludeStructuralComments {
+			paramOpts = append(paramOpts, render.WithHeadComment("\nParameters for the project type"))
 		}
+		g.renderer.RenderParameters(b, jsonSchema, defaultedObj, paramOpts...)
 	})
 
 	return b.Encode()

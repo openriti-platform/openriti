@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -499,7 +500,7 @@ func (b *YAMLBuilder) encodeMappingWithContext(buf *bytes.Buffer, node *yaml.Nod
 			// Only add space and value if value is non-empty
 			if valueNode.Value != "" {
 				buf.WriteString(" ")
-				buf.WriteString(quoteIfNeeded(valueNode.Value))
+				buf.WriteString(scalarText(valueNode))
 			}
 			// Line comment for scalars appears on the same line
 			if valueNode.LineComment != "" {
@@ -587,7 +588,7 @@ func (b *YAMLBuilder) encodeBlockSequenceWithContext(buf *bytes.Buffer, node *ya
 				} else {
 					// Scalar value
 					buf.WriteString(" ")
-					buf.WriteString(quoteIfNeeded(firstValue.Value))
+					buf.WriteString(scalarText(firstValue))
 					if firstValue.LineComment != "" {
 						buf.WriteString(" # ")
 						buf.WriteString(firstValue.LineComment)
@@ -609,7 +610,7 @@ func (b *YAMLBuilder) encodeBlockSequenceWithContext(buf *bytes.Buffer, node *ya
 				buf.WriteString("{}\n")
 			}
 		} else if item.Kind == yaml.ScalarNode {
-			buf.WriteString(quoteIfNeeded(item.Value))
+			buf.WriteString(scalarText(item))
 			buf.WriteString("\n")
 		}
 	}
@@ -644,8 +645,17 @@ func WithHeadComment(comment string) FieldOption {
 	}
 }
 
-// WithLineComment adds an inline comment after the value.
+// WithLineComment adds an inline comment after the value. Line breaks in it, such as in a
+// field description, become spaces, as they would end the comment. Other spaces stay, as
+// they may be part of an allowed value.
 func WithLineComment(comment string) FieldOption {
+	lines := strings.FieldsFunc(comment, func(r rune) bool {
+		return unicode.IsSpace(r) && r != '\t' && !unicode.Is(unicode.Zs, r)
+	})
+	for i, line := range lines {
+		lines[i] = strings.TrimSpace(line)
+	}
+	comment = strings.TrimSpace(strings.Join(lines, " "))
 	return func(key, value *yaml.Node) {
 		if comment != "" {
 			value.LineComment = comment
@@ -660,6 +670,15 @@ func WithFootComment(comment string) FieldOption {
 			value.FootComment = comment
 		}
 	}
+}
+
+// scalarText returns the YAML for a scalar node. A double-quoted node holds text that is
+// already encoded.
+func scalarText(node *yaml.Node) string {
+	if node.Style == yaml.DoubleQuotedStyle {
+		return node.Value
+	}
+	return quoteIfNeeded(node.Value)
 }
 
 // quoteIfNeeded adds quotes to a string if it needs them for YAML.

@@ -60,6 +60,8 @@ func applyDefaultsToSchema(jsonSchema *extv1.JSONSchemaProps) (*schemaProcessing
 }
 
 // schemaToStructural converts JSONSchemaProps to Structural schema.
+// The result is not validated as structural: the control plane accepts schemas that are not,
+// such as a oneOf with types inside its options, and only defaulting uses it here.
 func schemaToStructural(jsonSchema *extv1.JSONSchemaProps) (*apiextschema.Structural, error) {
 	// Convert v1 JSONSchemaProps to internal type
 	internalSchema := new(apiext.JSONSchemaProps)
@@ -70,11 +72,6 @@ func schemaToStructural(jsonSchema *extv1.JSONSchemaProps) (*apiextschema.Struct
 	structural, err := apiextschema.NewStructural(internalSchema)
 	if err != nil {
 		return nil, fmt.Errorf("creating structural schema: %w", err)
-	}
-
-	// Validate structural schema
-	if errs := apiextschema.ValidateStructural(nil, structural); len(errs) > 0 {
-		return nil, fmt.Errorf("invalid structural schema: %v", errs)
 	}
 
 	return structural, nil
@@ -89,6 +86,9 @@ func buildEmptyStructure(jsonSchema *extv1.JSONSchemaProps) map[string]any {
 	result := make(map[string]any)
 
 	for name, prop := range jsonSchema.Properties {
+		if usesOneOf(&prop) {
+			continue // Rendered with an example unless it gets a default
+		}
 		if prop.Type == typeObject && len(prop.Properties) > 0 {
 			// Object without default needs empty structure for child defaults to apply
 			if prop.Default == nil || isEmptyDefault(prop.Default) {
