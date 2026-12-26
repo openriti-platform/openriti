@@ -77,6 +77,11 @@ var _ = Describe("DataPlane Controller", func() {
 					Name:      dpName,
 					Namespace: "default",
 				},
+				Spec: openritiv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+						ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
+				},
 			}
 			Expect(k8sClient.Create(ctx, dp)).To(Succeed())
 		})
@@ -109,6 +114,11 @@ var _ = Describe("DataPlane Controller", func() {
 					Name:       dpName,
 					Namespace:  "default",
 					Finalizers: []string{DataPlaneCleanupFinalizer},
+				},
+				Spec: openritiv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+						ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 				},
 			}
 			Expect(k8sClient.Create(ctx, dp)).To(Succeed())
@@ -154,6 +164,11 @@ var _ = Describe("DataPlane Controller", func() {
 					Name:       dpName,
 					Namespace:  "default",
 					Finalizers: []string{DataPlaneCleanupFinalizer},
+				},
+				Spec: openritiv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+						ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 				},
 			}
 			Expect(k8sClient.Create(ctx, dp)).To(Succeed())
@@ -202,6 +217,11 @@ var _ = Describe("DataPlane Controller", func() {
 					Name:       dpName,
 					Namespace:  "default",
 					Finalizers: []string{DataPlaneCleanupFinalizer},
+				},
+				Spec: openritiv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+						ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 				},
 			}
 			Expect(k8sClient.Create(ctx, dp)).To(Succeed())
@@ -266,6 +286,11 @@ var _ = Describe("DataPlane Controller", func() {
 					Name:       dpName,
 					Namespace:  "default",
 					Finalizers: []string{DataPlaneCleanupFinalizer},
+				},
+				Spec: openritiv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+						ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 				},
 			}
 			Expect(k8sClient.Create(ctx, dp)).To(Succeed())

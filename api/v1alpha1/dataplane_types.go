@@ -11,7 +11,7 @@ import (
 type SecretKeyReference struct {
 	// Name of the secret
 	Name string `json:"name"`
-	// Namespace of the secret (optional, defaults to same namespace as parent resource)
+	// Namespace of the secret. Defaults to the namespace of the parent resource; required for cluster-scoped planes.
 	// +optional
 	Namespace string `json:"namespace,omitempty"`
 	// Key is the key within the secret
@@ -19,11 +19,12 @@ type SecretKeyReference struct {
 }
 
 // ValueFrom defines a common pattern for referencing secrets or providing inline values
+// +kubebuilder:validation:XValidation:rule="oldSelf.hasValue() && self == oldSelf.value() || (has(self.value) && size(self.value) > 0) != has(self.secretKeyRef)",optionalOldSelf=true,message="set exactly one of value or secretKeyRef"
 type ValueFrom struct {
 	// SecretKeyRef is a reference to a secret containing the value
 	// +optional
 	SecretKeyRef *SecretKeyReference `json:"secretKeyRef,omitempty"`
-	// Value is the inline value (optional fallback)
+	// Value is the inline value, set instead of secretKeyRef
 	// +optional
 	Value string `json:"value,omitempty"`
 }
@@ -46,10 +47,13 @@ type GatewayListenerSpec struct {
 	// +kubebuilder:validation:Maximum=65535
 	Port int32 `json:"port"`
 	// Host is the virtual host for this listener.
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:XValidation:rule="oldSelf.hasValue() && self == oldSelf.value() || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')",optionalOldSelf=true,message="host must be a lowercase DNS name without a wildcard"
 	Host string `json:"host"`
 }
 
 // GatewayEndpointSpec defines the configuration for a gateway endpoint (name, namespace, and listeners).
+// +kubebuilder:validation:XValidation:rule="oldSelf.hasValue() && self == oldSelf.value() || has(self.http) || has(self.https) || has(self.tls)",optionalOldSelf=true,message="at least one of http, https or tls must be set"
 type GatewayEndpointSpec struct {
 	// Name is the name of the Gateway resource.
 	Name string `json:"name"`
@@ -89,6 +93,7 @@ type GatewaySpec struct {
 // SecretStoreRef defines a reference to an External Secrets Operator ClusterSecretStore
 type SecretStoreRef struct {
 	// Name of the ClusterSecretStore resource in the plane's cluster
+	// +kubebuilder:validation:XValidation:rule="oldSelf.hasValue() && self == oldSelf.value() || size(self) > 0",optionalOldSelf=true,message="name must not be empty"
 	Name string `json:"name"`
 }
 

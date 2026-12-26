@@ -127,6 +127,11 @@ func dpFixture(name string) *openritiv1alpha1.DataPlane {
 			Name:      name,
 			Namespace: ns,
 		},
+		Spec: openritiv1alpha1.DataPlaneSpec{
+			ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+				ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+			},
+		},
 	}
 }
 

@@ -43,6 +43,9 @@ var _ = Describe("DataPlane Controller — gateway paths", func() {
 					Finalizers: []string{DataPlaneCleanupFinalizer},
 				},
 				Spec: openritiv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+						ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 					PlaneID: "test-plane-" + dpName,
 				},
 			}

@@ -200,6 +200,11 @@ var _ = Describe("ResourceReleaseBinding controller — resolve and validate", f
 
 		dp := &openritiv1alpha1.DataPlane{
 			ObjectMeta: metav1.ObjectMeta{Name: "resmissing-dp", Namespace: "default"},
+			Spec: openritiv1alpha1.DataPlaneSpec{
+				ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+					ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+				},
+			},
 		}
 		Expect(k8sClient.Create(ctx, dp)).To(Succeed())
 		DeferCleanup(func() { _ = k8sClient.Delete(ctx, dp) })
@@ -252,6 +257,11 @@ var _ = Describe("ResourceReleaseBinding controller — resolve and validate", f
 
 		dp := &openritiv1alpha1.DataPlane{
 			ObjectMeta: metav1.ObjectMeta{Name: "projmissing-dp", Namespace: "default"},
+			Spec: openritiv1alpha1.DataPlaneSpec{
+				ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+					ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+				},
+			},
 		}
 		Expect(k8sClient.Create(ctx, dp)).To(Succeed())
 		DeferCleanup(func() { _ = k8sClient.Delete(ctx, dp) })
@@ -431,6 +441,11 @@ var _ = Describe("ResourceReleaseBinding controller — render and emit", func()
 	makeEnvAndDP := func(prefix string) *openritiv1alpha1.Environment {
 		dp := &openritiv1alpha1.DataPlane{
 			ObjectMeta: metav1.ObjectMeta{Name: prefix + "-dp", Namespace: "default"},
+			Spec: openritiv1alpha1.DataPlaneSpec{
+				ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+					ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+				},
+			},
 		}
 		Expect(k8sClient.Create(ctx, dp)).To(Succeed())
 		DeferCleanup(func() { _ = k8sClient.Delete(ctx, dp) })
@@ -847,6 +862,11 @@ var _ = Describe("ResourceReleaseBinding controller — outputs and readiness", 
 	makeEnvAndDP := func(prefix string) *openritiv1alpha1.Environment {
 		dp := &openritiv1alpha1.DataPlane{
 			ObjectMeta: metav1.ObjectMeta{Name: prefix + "-dp", Namespace: "default"},
+			Spec: openritiv1alpha1.DataPlaneSpec{
+				ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+					ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+				},
+			},
 		}
 		Expect(k8sClient.Create(ctx, dp)).To(Succeed())
 		DeferCleanup(func() { _ = k8sClient.Delete(ctx, dp) })

@@ -25,6 +25,7 @@ type ClusterDataPlaneSpec struct {
 	// ClusterAgent specifies the configuration for cluster agent-based communication
 	// The cluster agent establishes a WebSocket connection to the control plane's cluster gateway
 	// This field is mandatory - all data planes must use cluster agent communication
+	// +kubebuilder:validation:XValidation:rule="oldSelf.hasValue() && self == oldSelf.value() || !has(self.clientCA.secretKeyRef) || (has(self.clientCA.secretKeyRef.namespace) && size(self.clientCA.secretKeyRef.namespace) > 0)",optionalOldSelf=true,message="clientCA.secretKeyRef.namespace is required for cluster-scoped planes"
 	ClusterAgent ClusterAgentConfig `json:"clusterAgent"`
 
 	// Gateway specifies the configuration for the API gateway in this DataPlane.

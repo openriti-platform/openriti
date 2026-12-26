@@ -55,9 +55,16 @@ var _ = Describe("DataPlane plane namespace cleanup", func() {
 	createNamespaceWithDataPlane := func(nsName string) types.NamespacedName {
 		Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: nsName}})).To(Succeed())
 		nn := types.NamespacedName{Name: dpName, Namespace: nsName}
-		Expect(k8sClient.Create(ctx, &openritiv1alpha1.DataPlane{ObjectMeta: metav1.ObjectMeta{
-			Name: nn.Name, Namespace: nn.Namespace, Finalizers: []string{DataPlaneCleanupFinalizer},
-		}})).To(Succeed())
+		Expect(k8sClient.Create(ctx, &openritiv1alpha1.DataPlane{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: nn.Name, Namespace: nn.Namespace, Finalizers: []string{DataPlaneCleanupFinalizer},
+			},
+			Spec: openritiv1alpha1.DataPlaneSpec{
+				ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+					ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+				},
+			},
+		})).To(Succeed())
 		DeferCleanup(forceDeleteDP, ctx, nn)
 		return nn
 	}

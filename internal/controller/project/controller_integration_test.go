@@ -72,6 +72,11 @@ func setupDependencies(namespaceName, dpName, envName, deppipName string) {
 			Name:      dpName,
 			Namespace: namespaceName,
 		},
+		Spec: openritiv1alpha1.DataPlaneSpec{
+			ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+				ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+			},
+		},
 	}
 	dpReconciler := &dp.Reconciler{
 		Client:   k8sClient,
