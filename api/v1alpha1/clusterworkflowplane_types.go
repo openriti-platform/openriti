@@ -25,6 +25,7 @@ type ClusterWorkflowPlaneSpec struct {
 	// ClusterAgent specifies the configuration for cluster agent-based communication
 	// The cluster agent establishes a WebSocket connection to the control plane's cluster gateway
 	// This field is mandatory - all workflow planes must use cluster agent communication
+	// +kubebuilder:validation:XValidation:rule="oldSelf.hasValue() && self == oldSelf.value() || !has(self.clientCA.secretKeyRef) || (has(self.clientCA.secretKeyRef.namespace) && size(self.clientCA.secretKeyRef.namespace) > 0)",optionalOldSelf=true,message="clientCA.secretKeyRef.namespace is required for cluster-scoped planes"
 	ClusterAgent ClusterAgentConfig `json:"clusterAgent"`
 
 	// SecretStoreRef specifies the ESO ClusterSecretStore to use in the workflow plane

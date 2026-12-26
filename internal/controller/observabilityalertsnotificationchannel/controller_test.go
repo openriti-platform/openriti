@@ -152,6 +152,9 @@ var _ = Describe("ObservabilityAlertsNotificationChannel Controller", func() {
 					Namespace: namespace,
 				},
 				Spec: openritidevv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritidevv1alpha1.ClusterAgentConfig{
+						ClientCA: openritidevv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 					ObservabilityPlaneRef: &openritidevv1alpha1.ObservabilityPlaneRef{
 						Kind: openritidevv1alpha1.ObservabilityPlaneRefKindObservabilityPlane,
 						Name: observabilityPlane.Name,
@@ -393,6 +396,9 @@ var _ = Describe("ObservabilityAlertsNotificationChannel Controller", func() {
 					Namespace: namespace,
 				},
 				Spec: openritidevv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritidevv1alpha1.ClusterAgentConfig{
+						ClientCA: openritidevv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 					ObservabilityPlaneRef: &openritidevv1alpha1.ObservabilityPlaneRef{
 						Kind: openritidevv1alpha1.ObservabilityPlaneRefKindObservabilityPlane,
 						Name: observabilityPlane.Name,
@@ -569,6 +575,9 @@ var _ = Describe("ObservabilityAlertsNotificationChannel Controller", func() {
 					Namespace: namespace,
 				},
 				Spec: openritidevv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritidevv1alpha1.ClusterAgentConfig{
+						ClientCA: openritidevv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 					ObservabilityPlaneRef: &openritidevv1alpha1.ObservabilityPlaneRef{
 						Kind: openritidevv1alpha1.ObservabilityPlaneRefKindObservabilityPlane,
 						Name: observabilityPlane.Name,
@@ -876,6 +885,9 @@ var _ = Describe("ObservabilityAlertsNotificationChannel Controller", func() {
 					Namespace: namespace,
 				},
 				Spec: openritidevv1alpha1.DataPlaneSpec{
+					ClusterAgent: openritidevv1alpha1.ClusterAgentConfig{
+						ClientCA: openritidevv1alpha1.ValueFrom{Value: "test-ca-cert"},
+					},
 					ObservabilityPlaneRef: &openritidevv1alpha1.ObservabilityPlaneRef{
 						Kind: openritidevv1alpha1.ObservabilityPlaneRefKindObservabilityPlane,
 						Name: observabilityPlane.Name,

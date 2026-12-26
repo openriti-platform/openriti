@@ -77,7 +77,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -97,7 +104,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -124,7 +138,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -143,6 +164,11 @@ spec:
                         - name
                         - namespace
                         type: object
+                        x-kubernetes-validations:
+                        - message: at least one of http, https or tls must be set
+                          optionalOldSelf: true
+                          rule: oldSelf.hasValue() && self == oldSelf.value() || has(self.http)
+                            || has(self.https) || has(self.tls)
                       internal:
                         description: Internal defines the internally accessible gateway
                           endpoint.
@@ -152,7 +178,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -172,7 +205,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -199,7 +239,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -218,6 +265,11 @@ spec:
                         - name
                         - namespace
                         type: object
+                        x-kubernetes-validations:
+                        - message: at least one of http, https or tls must be set
+                          optionalOldSelf: true
+                          rule: oldSelf.hasValue() && self == oldSelf.value() || has(self.http)
+                            || has(self.https) || has(self.tls)
                     type: object
                   ingress:
                     description: Ingress defines the ingress gateway configuration.
@@ -231,7 +283,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -251,7 +310,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -278,7 +344,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -297,6 +370,11 @@ spec:
                         - name
                         - namespace
                         type: object
+                        x-kubernetes-validations:
+                        - message: at least one of http, https or tls must be set
+                          optionalOldSelf: true
+                          rule: oldSelf.hasValue() && self == oldSelf.value() || has(self.http)
+                            || has(self.https) || has(self.tls)
                       internal:
                         description: Internal defines the internally accessible gateway
                           endpoint.
@@ -306,7 +384,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -326,7 +411,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -353,7 +445,14 @@ spec:
                             properties:
                               host:
                                 description: Host is the virtual host for this listener.
+                                maxLength: 253
                                 type: string
+                                x-kubernetes-validations:
+                                - message: host must be a lowercase DNS name without
+                                    a wildcard
+                                  optionalOldSelf: true
+                                  rule: oldSelf.hasValue() && self == oldSelf.value()
+                                    || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
                               listenerName:
                                 description: ListenerName is the name of the listener
                                   on the Gateway resource.
@@ -372,6 +471,11 @@ spec:
                         - name
                         - namespace
                         type: object
+                        x-kubernetes-validations:
+                        - message: at least one of http, https or tls must be set
+                          optionalOldSelf: true
+                          rule: oldSelf.hasValue() && self == oldSelf.value() || has(self.http)
+                            || has(self.https) || has(self.tls)
                     type: object
                 type: object
               isProduction:

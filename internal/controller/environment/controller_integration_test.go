@@ -687,6 +687,9 @@ var _ = Describe("Environment Controller", func() {
 						Name: cdpName,
 					},
 					Spec: openritiv1alpha1.ClusterDataPlaneSpec{
+						ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+							ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+						},
 						PlaneID: "test-plane",
 					},
 				}
@@ -751,6 +754,9 @@ var _ = Describe("Environment Controller", func() {
 						Name: cdpName,
 					},
 					Spec: openritiv1alpha1.ClusterDataPlaneSpec{
+						ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+							ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+						},
 						PlaneID: "test-plane-exists",
 					},
 				}
