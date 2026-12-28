@@ -642,6 +642,157 @@ spec:
 `)
 }
 
+// targetPortEndpoints has two endpoints on one container port, and one without a targetPort.
+func targetPortEndpoints() map[string]openritiv1alpha1.WorkloadEndpoint {
+	return map[string]openritiv1alpha1.WorkloadEndpoint{
+		"api": {
+			Type:       openritiv1alpha1.EndpointProtocolHTTP,
+			Port:       9090,
+			TargetPort: 8084,
+			Visibility: []openritiv1alpha1.EndpointVisibility{openritiv1alpha1.EndpointVisibilityNamespace},
+		},
+		"dns": {Type: openritiv1alpha1.EndpointProtocolUDP, Port: 53, TargetPort: 8084},
+		"dns-tcp": {
+			Type:       openritiv1alpha1.EndpointProtocolTCP,
+			Port:       53,
+			TargetPort: 8084,
+			Visibility: []openritiv1alpha1.EndpointVisibility{openritiv1alpha1.EndpointVisibilityExternal},
+		},
+		"metrics": {Type: openritiv1alpha1.EndpointProtocolTCP, Port: 9100},
+	}
+}
+
+func TestMakeComponentPolicies_TargetPort(t *testing.T) {
+	policies := MakeComponentPolicies(ComponentPolicyParams{
+		Namespace:     "dp-ns",
+		CPNamespace:   "cp-ns",
+		Environment:   "development",
+		ComponentName: "my-comp",
+		PodSelectors:  map[string]string{"app": "test"},
+		Endpoints:     targetPortEndpoints(),
+	})
+	if len(policies) != 1 {
+		t.Fatalf("expected 1 policy, got %d", len(policies))
+	}
+
+	assertYAMLEqual(t, "target-port", policies[0], `
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: openriti-my-comp
+  namespace: dp-ns
+spec:
+  podSelector:
+    matchLabels:
+      app: test
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector: {}
+    ports:
+    - port: 8084
+      protocol: TCP
+    - port: 8084
+      protocol: UDP
+    - port: 8084
+      protocol: TCP
+    - port: 9100
+      protocol: TCP
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          openriti.dev/namespace: cp-ns
+          openriti.dev/environment: development
+    ports:
+    - port: 8084
+      protocol: TCP
+  - from:
+    - namespaceSelector: {}
+      podSelector:
+        matchExpressions:
+        - key: openriti.dev/system-component
+          operator: Exists
+    ports:
+    - port: 8084
+      protocol: TCP
+`)
+}
+
+func TestMakeComponentPolicies_Cilium_TargetPort(t *testing.T) {
+	// Repeated, as endpoints come from a map and their order must not change the policy.
+	for range 20 {
+		policies := MakeComponentPolicies(ComponentPolicyParams{
+			Namespace:     "dp-ns",
+			CPNamespace:   "cp-ns",
+			Environment:   "development",
+			ComponentName: "my-comp",
+			PodSelectors:  map[string]string{"app": "test"},
+			Endpoints:     targetPortEndpoints(),
+			Provider:      ProviderCilium,
+		})
+		if len(policies) != 1 {
+			t.Fatalf("expected 1 policy, got %d", len(policies))
+		}
+
+		assertYAMLEqual(t, "cilium-target-port", policies[0], `
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: openriti-my-comp
+  namespace: dp-ns
+spec:
+  endpointSelector:
+    matchLabels:
+      app: test
+  ingress:
+  - fromEndpoints:
+    - {}
+    toPorts:
+    - ports:
+      - port: "8084"
+        protocol: TCP
+      rules:
+        http:
+        - {}
+    - ports:
+      - port: "8084"
+        protocol: UDP
+      - port: "8084"
+        protocol: TCP
+      - port: "9100"
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        openriti.dev/namespace: cp-ns
+        openriti.dev/environment: development
+      matchExpressions:
+      - key: k8s:io.kubernetes.pod.namespace
+        operator: Exists
+    toPorts:
+    - ports:
+      - port: "8084"
+        protocol: TCP
+      rules:
+        http:
+        - {}
+  - fromEndpoints:
+    - matchExpressions:
+      - key: openriti.dev/system-component
+        operator: Exists
+      - key: k8s:io.kubernetes.pod.namespace
+        operator: Exists
+    toPorts:
+    - ports:
+      - port: "8084"
+        protocol: TCP
+`)
+		if t.Failed() {
+			return
+		}
+	}
+}
+
 func TestMakeComponentPolicies_Cilium_NameTruncation(t *testing.T) {
 	longName := strings.Repeat("a", 250)
 	policies := MakeComponentPolicies(ComponentPolicyParams{
