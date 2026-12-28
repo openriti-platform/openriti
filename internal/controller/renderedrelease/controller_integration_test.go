@@ -190,6 +190,10 @@ func makeLabeledUnstructured(apiVersion, kind, namespace, name, resourceID strin
 	obj.SetKind(kind)
 	obj.SetNamespace(namespace)
 	obj.SetName(name)
+	// Fake clients do not assign server metadata to seeded objects. Give cleanup
+	// fixtures the identity and version a real Kubernetes API response includes.
+	obj.SetUID(types.UID("uid-" + resourceID))
+	obj.SetResourceVersion("1")
 	obj.SetLabels(map[string]string{
 		labels.LabelKeyManagedBy:                 ControllerName,
 		labels.LabelKeyRenderedReleaseResourceID: resourceID,
@@ -574,6 +578,75 @@ var _ = Describe("RenderedRelease Controller", func() {
 			Expect(updated.Status.Resources[0].ID).To(Equal("cm-happy-1"))
 			Expect(updated.Status.Resources[0].Kind).To(Equal("ConfigMap"))
 			Expect(updated.Status.Resources[0].Name).To(Equal("test-cm-happy"))
+		})
+	})
+
+	Context("when cleanup fails after applying desired resources", func() {
+		const (
+			releaseName = "release-cleanup-status"
+			envName     = "env-cleanup-status"
+			cdpName     = "cdp-cleanup-status"
+			planeID     = "plane-cleanup-status"
+		)
+		nn := types.NamespacedName{Name: releaseName, Namespace: testNs}
+		envNN := types.NamespacedName{Name: envName, Namespace: testNs}
+
+		AfterEach(func() {
+			forceDelete(ctx, nn)
+			forceDeleteEnvironment(ctx, envNN)
+			forceDeleteClusterDataPlane(ctx, cdpName)
+		})
+
+		It("publishes the applied generation and retains old cleanup kinds", func() {
+			Expect(k8sClient.Create(ctx, makeClusterDataPlane(cdpName, planeID))).To(Succeed())
+			Expect(k8sClient.Create(ctx, makeEnvironment(envName, cdpName))).To(Succeed())
+
+			currentJSON := []byte(`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"current-config","namespace":"default"},"data":{"key":"current"}}`)
+			release := makeMinimalRelease(releaseName, envName)
+			release.Finalizers = []string{DataPlaneCleanupFinalizer}
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{{
+				ID: "current-config", Object: &runtime.RawExtension{Raw: currentJSON},
+			}}
+			Expect(k8sClient.Create(ctx, release)).To(Succeed())
+
+			fetched := fetchRelease(releaseName)
+			fetched.Status.Resources = []openritiv1alpha1.RenderedManifestStatus{{
+				ID: "old-secret", Version: "v1", Kind: "Secret", Name: "old-secret", Namespace: testNs,
+			}}
+			Expect(k8sClient.Status().Update(ctx, fetched)).To(Succeed())
+			fetched = fetchRelease(releaseName)
+
+			current := makeLabeledUnstructured("v1", "ConfigMap", testNs, "current-config", "current-config", fetched)
+			stale := makeLabeledUnstructured("v1", "Secret", testNs, "old-secret", "old-secret", fetched)
+			cleanupAttempts := 0
+			dpClient := fake.NewClientBuilder().WithObjects(current, stale).WithReturnManagedFields().
+				WithInterceptorFuncs(interceptor.Funcs{
+					Delete: func(_ context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+						if obj.GetName() == "old-secret" {
+							cleanupAttempts++
+							return apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, obj.GetName(), fmt.Errorf("cleanup blocked"))
+						}
+						return c.Delete(ctx, obj, opts...)
+					},
+				}).Build()
+			r := testReconcilerWithDPClient(dpClient, planeID, cdpName)
+
+			_, err := r.Reconcile(ctx, reconcileRequest(releaseName))
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("failed to delete stale resource old-secret"))
+			Expect(cleanupAttempts).To(Equal(1))
+
+			updated := fetchRelease(releaseName)
+			applied := apimeta.FindStatusCondition(updated.Status.Conditions, ConditionResourcesApplied)
+			Expect(applied).NotTo(BeNil())
+			Expect(applied.Status).To(Equal(metav1.ConditionTrue))
+			Expect(applied.Reason).To(Equal(ReasonApplySucceeded))
+			Expect(updated.Status.Resources).To(HaveLen(1))
+			Expect(updated.Status.Resources[0].ID).To(Equal("current-config"))
+			Expect(updated.Status.AppliedKinds).To(ContainElement(openritiv1alpha1.AppliedKind{Version: "v1", Kind: "Secret"}))
+			Expect(updated.Status.AppliedKinds).To(ContainElement(openritiv1alpha1.AppliedKind{Version: "v1", Kind: "ConfigMap"}))
+			Expect(dpClient.Get(ctx, client.ObjectKey{Namespace: testNs, Name: "old-secret"}, &corev1.Secret{})).To(Succeed(),
+				"the failed cleanup remains retryable")
 		})
 	})
 
@@ -1918,7 +1991,7 @@ var _ = Describe("applyResources and deleteResources", func() {
 
 		It("deleteResources should be a no-op", func() {
 			r := &Reconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
-			Expect(r.deleteResources(ctx, k8sClient, nil)).To(Succeed())
+			Expect(r.deleteResources(ctx, k8sClient, nil, nil)).To(Succeed())
 		})
 	})
 
@@ -1966,7 +2039,7 @@ var _ = Describe("applyResources and deleteResources", func() {
 			r := &Reconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
 			obj := makeTrackedCM(cmName, resourceID, releaseUID)
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(obj), obj)).To(Succeed())
-			Expect(r.deleteResources(ctx, k8sClient, []*unstructured.Unstructured{obj})).To(Succeed())
+			Expect(r.deleteResources(ctx, k8sClient, []*unstructured.Unstructured{obj}, nil)).To(Succeed())
 
 			existing := &unstructured.Unstructured{}
 			existing.SetGroupVersionKind(configMapGVK)
@@ -2014,7 +2087,7 @@ var _ = Describe("listLiveResourcesByGVKs", func() {
 		It("should return an empty list", func() {
 			r := &Reconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
 			release := makeRelease("nonexistent-uid-99999")
-			result, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
+			result, _, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(BeEmpty())
 		})
@@ -2033,7 +2106,7 @@ var _ = Describe("listLiveResourcesByGVKs", func() {
 		It("should find the matching resources", func() {
 			r := &Reconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
 			release := makeRelease(releaseUID)
-			result, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
+			result, _, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(HaveLen(1))
 			Expect(result[0].GetName()).To(Equal(cmName))
@@ -2056,7 +2129,7 @@ var _ = Describe("listLiveResourcesByGVKs", func() {
 		It("should exclude resources without matching labels", func() {
 			r := &Reconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
 			release := makeRelease("uid-for-nomatch-test")
-			result, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
+			result, _, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
 			Expect(err).NotTo(HaveOccurred())
 			for _, res := range result {
 				Expect(res.GetName()).NotTo(Equal(cmName))
@@ -2069,7 +2142,7 @@ var _ = Describe("listLiveResourcesByGVKs", func() {
 			r := &Reconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
 			unknownGVK := schema.GroupVersionKind{Group: "unknown.example.com", Version: "v1", Kind: "NonExistentResource"}
 			release := makeRelease("some-uid-unknown-gvk")
-			result, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{unknownGVK})
+			result, _, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{unknownGVK})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(BeEmpty())
 		})
@@ -2081,7 +2154,7 @@ var _ = Describe("listLiveResourcesByGVKs", func() {
 			cancelledCtx, cancel := context.WithCancel(ctx)
 			cancel()
 			release := makeRelease("uid-list-failure")
-			_, err := r.listLiveResourcesByGVKs(cancelledCtx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
+			_, _, err := r.listLiveResourcesByGVKs(cancelledCtx, k8sClient, release, []schema.GroupVersionKind{configMapGVK})
 			Expect(err).To(HaveOccurred())
 		})
 	})
@@ -2100,7 +2173,7 @@ var _ = Describe("listLiveResourcesByGVKs", func() {
 			r := &Reconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
 			release := makeRelease(releaseUID)
 			serviceGVK := schema.GroupVersionKind{Group: "", Version: "v1", Kind: "Service"}
-			result, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK, serviceGVK})
+			result, _, err := r.listLiveResourcesByGVKs(ctx, k8sClient, release, []schema.GroupVersionKind{configMapGVK, serviceGVK})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(HaveLen(1))
 			Expect(result[0].GetName()).To(Equal(cmName))

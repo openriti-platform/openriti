@@ -54,12 +54,14 @@ func (r *Reconciler) recordAppliedKinds(ctx context.Context, old, release *openr
 // renders, and the ones of which it found objects of the release. Objects it deleted in
 // this pass were still found, so their kind goes in the pass after.
 func keptAppliedKinds(kinds []openritiv1alpha1.AppliedKind, desired, live []*unstructured.Unstructured) []openritiv1alpha1.AppliedKind {
-	keep := sets.New[schema.GroupVersionKind]()
-	for _, obj := range slices.Concat(desired, live) {
-		keep.Insert(obj.GroupVersionKind())
+	// A live object may be listed through a different version than the one applied.
+	// Keep its recorded versions and let withKindsOf add the exact desired versions.
+	liveKinds := sets.New[schema.GroupKind]()
+	for _, obj := range live {
+		liveKinds.Insert(obj.GroupVersionKind().GroupKind())
 	}
 	kept := slices.DeleteFunc(slices.Clone(kinds), func(kind openritiv1alpha1.AppliedKind) bool {
-		return !keep.Has(gvkOf(kind))
+		return !liveKinds.Has(gvkOf(kind).GroupKind())
 	})
 	return withKindsOf(kept, desired)
 }
@@ -71,6 +73,24 @@ func withKindsOf(kinds []openritiv1alpha1.AppliedKind, objs []*unstructured.Unst
 	for _, obj := range objs {
 		gvk := obj.GroupVersionKind()
 		all.Insert(openritiv1alpha1.AppliedKind{Group: gvk.Group, Version: gvk.Version, Kind: gvk.Kind})
+	}
+	if all.Len() == 0 {
+		return nil
+	}
+	sorted := all.UnsortedList()
+	slices.SortFunc(sorted, func(a, b openritiv1alpha1.AppliedKind) int {
+		return cmp.Or(cmp.Compare(a.Group, b.Group), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Version, b.Version))
+	})
+	return sorted
+}
+
+// withKindsFromStatuses retains kinds whose objects were previously published in status,
+// even when a new resource status replaces them before cleanup has completed.
+func withKindsFromStatuses(kinds []openritiv1alpha1.AppliedKind,
+	statuses []openritiv1alpha1.RenderedManifestStatus) []openritiv1alpha1.AppliedKind {
+	all := sets.New[openritiv1alpha1.AppliedKind](kinds...)
+	for _, status := range statuses {
+		all.Insert(openritiv1alpha1.AppliedKind{Group: status.Group, Version: status.Version, Kind: status.Kind})
 	}
 	if all.Len() == 0 {
 		return nil
