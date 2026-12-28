@@ -55,71 +55,54 @@ func (s *execSession) close() {
 	})
 }
 
-// stdinPipeReader implements io.Reader by consuming data from a channel.
+// stdinPipeReader implements io.Reader over the stdin chunks of a session. It
+// returns every accepted byte in order, then io.EOF once it is closed. Write
+// never blocks, so a slow consumer does not hold up the agent tunnel.
 type stdinPipeReader struct {
-	ch     chan []byte
+	mu     sync.Mutex
+	ready  *sync.Cond // signals new data or a close
 	buf    []byte
 	closed bool
-	mu     sync.Mutex
 }
 
 func newStdinPipeReader() *stdinPipeReader {
-	return &stdinPipeReader{ch: make(chan []byte, 64)}
+	r := &stdinPipeReader{}
+	r.ready = sync.NewCond(&r.mu)
+	return r
 }
 
 func (r *stdinPipeReader) Read(p []byte) (int, error) {
 	r.mu.Lock()
-	if len(r.buf) > 0 {
-		n := copy(p, r.buf)
-		r.buf = r.buf[n:]
-		r.mu.Unlock()
-		return n, nil
+	defer r.mu.Unlock()
+	for len(r.buf) == 0 {
+		if r.closed {
+			return 0, io.EOF
+		}
+		r.ready.Wait()
 	}
-	if r.closed {
-		r.mu.Unlock()
-		return 0, io.EOF
-	}
-	r.mu.Unlock()
-
-	data, ok := <-r.ch
-	if !ok || len(data) == 0 {
-		return 0, io.EOF
-	}
-
-	n := copy(p, data)
-	if n < len(data) {
-		r.mu.Lock()
-		r.buf = append(r.buf, data[n:]...)
-		r.mu.Unlock()
+	n := copy(p, r.buf)
+	r.buf = r.buf[n:]
+	if len(r.buf) == 0 {
+		r.buf = nil // free the consumed input while the session is idle
 	}
 	return n, nil
 }
 
 func (r *stdinPipeReader) Write(data []byte) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.closed {
-		r.mu.Unlock()
 		return
 	}
-	// Hold the lock across the send so Close cannot close the channel concurrently.
-	// Use a select with a default to avoid blocking the agent tunnel if the
-	// consumer is slow; the Read side will drain the channel.
-	select {
-	case r.ch <- data:
-	default:
-		// Channel full — append to internal buffer so data is not lost.
-		r.buf = append(r.buf, data...)
-	}
-	r.mu.Unlock()
+	r.buf = append(r.buf, data...)
+	r.ready.Signal()
 }
 
 func (r *stdinPipeReader) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.closed {
-		r.closed = true
-		close(r.ch)
-	}
+	r.closed = true
+	r.ready.Broadcast()
 }
 
 // streamWriter sends data back through the agent tunnel as stream chunks.

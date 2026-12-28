@@ -4,9 +4,12 @@
 package component
 
 import (
+	"fmt"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/openriti-platform/openriti/internal/riti/auth"
 	"github.com/openriti-platform/openriti/internal/riti/cmdutil"
@@ -302,6 +305,8 @@ func newExecCmd(f client.NewClientFunc) *cobra.Command {
 		Long: `Open an interactive exec session to a component's running pod.
 
 If no command is specified after --, defaults to /bin/sh.
+If neither --tty nor --stdin is set, stdin is passed to the container, and a TTY
+is allocated when stdin is a terminal.
 If --env is not specified, uses the lowest environment from the deployment pipeline.`,
 		Example: `  # Interactive shell in a component's pod
   riti component exec my-service
@@ -329,14 +334,7 @@ If --env is not specified, uses the lowest environment from the deployment pipel
 				command = args[dash:]
 			}
 
-			tty, _ := cmd.Flags().GetBool("tty")
-			stdin, _ := cmd.Flags().GetBool("stdin")
-
-			// Default: interactive mode (both stdin and tty)
-			if !cmd.Flags().Changed("tty") && !cmd.Flags().Changed("stdin") {
-				tty = true
-				stdin = true
-			}
+			tty, stdin := execStreams(cmd, term.IsTerminal(int(os.Stdin.Fd())))
 
 			pod, _ := cmd.Flags().GetString("pod")
 			container, _ := cmd.Flags().GetString("container")
@@ -364,6 +362,24 @@ If --env is not specified, uses the lowest environment from the deployment pipel
 	cmd.Flags().BoolP("tty", "t", false, "Allocate a pseudo-TTY")
 	cmd.Flags().BoolP("stdin", "i", false, "Pass stdin to the container")
 	return cmd
+}
+
+// execStreams returns whether an exec session gets a TTY and stdin. Asking for a
+// TTY when stdin is not a terminal ends the session before any output arrives,
+// so in a script or a pipe the session runs without one, as in kubectl exec.
+func execStreams(cmd *cobra.Command, stdinIsTerminal bool) (tty, stdin bool) {
+	tty, _ = cmd.Flags().GetBool("tty")
+	stdin, _ = cmd.Flags().GetBool("stdin")
+
+	if !cmd.Flags().Changed("tty") && !cmd.Flags().Changed("stdin") {
+		return stdinIsTerminal, true
+	}
+
+	if tty && !stdinIsTerminal {
+		fmt.Fprintln(cmd.ErrOrStderr(), "Unable to use a TTY - input is not a terminal")
+		tty = false
+	}
+	return tty, stdin
 }
 
 func newWorkflowCmd(f client.NewClientFunc) *cobra.Command {
