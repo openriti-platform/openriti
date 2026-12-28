@@ -10,6 +10,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/openriti-platform/openriti/internal/riti/cmd/config"
 )
 
 // signTestJWT creates a JWT signed with HS256 using a test key.
@@ -70,6 +72,77 @@ func TestIsTokenExpired(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := IsTokenExpired(tt.token)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestCanRefresh(t *testing.T) {
+	tests := []struct {
+		name string
+		cred *config.Credential
+		want bool
+	}{
+		{
+			name: "nil credential",
+			cred: nil,
+			want: false,
+		},
+		{
+			name: "authorization_code with refresh token",
+			cred: &config.Credential{
+				AuthMethod:   "authorization_code",
+				RefreshToken: "refresh-token",
+			},
+			want: true,
+		},
+		{
+			name: "authorization_code without refresh token",
+			cred: &config.Credential{
+				AuthMethod: "authorization_code",
+			},
+			want: false,
+		},
+		{
+			name: "non-authorization_code method with refresh token and no client credentials",
+			cred: &config.Credential{
+				AuthMethod:   "pkce",
+				RefreshToken: "refresh-token",
+			},
+			want: false,
+		},
+		{
+			name: "client credentials present",
+			cred: &config.Credential{
+				ClientID:     "client-id",
+				ClientSecret: "client-secret",
+			},
+			want: true,
+		},
+		{
+			name: "only client ID present",
+			cred: &config.Credential{
+				ClientID: "client-id",
+			},
+			want: false,
+		},
+		{
+			name: "only client secret present",
+			cred: &config.Credential{
+				ClientSecret: "client-secret",
+			},
+			want: false,
+		},
+		{
+			name: "empty credential",
+			cred: &config.Credential{},
+			want: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CanRefresh(tt.cred)
 			assert.Equal(t, tt.want, got)
 		})
 	}
