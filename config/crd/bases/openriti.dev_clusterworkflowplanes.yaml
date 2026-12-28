@@ -70,20 +70,33 @@ spec:
                             description: Name of the secret
                             type: string
                           namespace:
-                            description: Namespace of the secret (optional, defaults
-                              to same namespace as parent resource)
+                            description: Namespace of the secret. Defaults to the
+                              namespace of the parent resource; required for cluster-scoped
+                              planes.
                             type: string
                         required:
                         - key
                         - name
                         type: object
                       value:
-                        description: Value is the inline value (optional fallback)
+                        description: Value is the inline value, set instead of secretKeyRef
                         type: string
                     type: object
+                    x-kubernetes-validations:
+                    - message: set exactly one of value or secretKeyRef
+                      optionalOldSelf: true
+                      rule: oldSelf.hasValue() && self == oldSelf.value() || (has(self.value)
+                        && size(self.value) > 0) != has(self.secretKeyRef)
                 required:
                 - clientCA
                 type: object
+                x-kubernetes-validations:
+                - message: clientCA.secretKeyRef.namespace is required for cluster-scoped
+                    planes
+                  optionalOldSelf: true
+                  rule: oldSelf.hasValue() && self == oldSelf.value() || !has(self.clientCA.secretKeyRef)
+                    || (has(self.clientCA.secretKeyRef.namespace) && size(self.clientCA.secretKeyRef.namespace)
+                    > 0)
               observabilityPlaneRef:
                 description: |-
                   ObservabilityPlaneRef specifies the ClusterObservabilityPlane for this ClusterWorkflowPlane.
@@ -135,6 +148,11 @@ spec:
                     description: Name of the ClusterSecretStore resource in the plane's
                       cluster
                     type: string
+                    x-kubernetes-validations:
+                    - message: name must not be empty
+                      optionalOldSelf: true
+                      rule: oldSelf.hasValue() && self == oldSelf.value() || size(self)
+                        > 0
                 required:
                 - name
                 type: object

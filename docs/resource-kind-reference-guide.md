@@ -733,6 +733,8 @@ gateway:
     # Same structure as ingress
 ```
 
+Each endpoint needs at least one of `http`, `https` and `tls`. `host` is a lowercase DNS name without a wildcard.
+
 **Relationships:**
 - Referenced by: ReleaseBinding, DeploymentPipeline
 - References: DataPlane or ClusterDataPlane
@@ -753,7 +755,7 @@ gateway:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `planeID` | string | No* | Logical plane identifier (*required for ClusterDataPlane) |
-| `clusterAgent` | ClusterAgentConfig | Yes | WebSocket connection config with client CA |
+| `clusterAgent` | ClusterAgentConfig | Yes | WebSocket connection config with client CA. `clientCA` takes exactly one of `value` and `secretKeyRef`; on cluster-scoped planes `secretKeyRef.namespace` is required |
 | `gateway` | GatewaySpec | No | API gateway configuration |
 | `secretStoreRef` | SecretStoreRef | No | ESO ClusterSecretStore reference |
 | `observabilityPlaneRef` | ObservabilityPlaneRef | No | Associated observability plane |

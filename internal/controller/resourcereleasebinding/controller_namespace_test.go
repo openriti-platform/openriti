@@ -56,7 +56,14 @@ var _ = Describe("ResourceReleaseBinding controller — namespace from the Proje
 		Expect(k8sClient.Create(ctx, release)).To(Succeed())
 		DeferCleanup(func() { _ = k8sClient.Delete(ctx, release) })
 
-		dp := &openritiv1alpha1.DataPlane{ObjectMeta: metav1.ObjectMeta{Name: env + "-dp", Namespace: "default"}}
+		dp := &openritiv1alpha1.DataPlane{
+			ObjectMeta: metav1.ObjectMeta{Name: env + "-dp", Namespace: "default"},
+			Spec: openritiv1alpha1.DataPlaneSpec{
+				ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+					ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
+				},
+			},
+		}
 		Expect(k8sClient.Create(ctx, dp)).To(Succeed())
 		DeferCleanup(func() { _ = k8sClient.Delete(ctx, dp) })
 		environment := &openritiv1alpha1.Environment{
