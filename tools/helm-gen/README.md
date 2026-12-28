@@ -23,8 +23,8 @@ The tool is integrated into the project's build system:
 make helm-generate.openriti-control-plane
 
 # The makefile runs:
-# 1. make manifests (to generate CRDs and RBAC)
-# 2. helm-gen (to copy CRDs and generate RBAC)
+# 1. make manifests (to generate CRDs, RBAC and webhooks)
+# 2. helm-gen (to copy CRDs and generate RBAC and webhooks)
 # 3. Updates values.yaml with controller image settings
 # 4. Runs helm dependency update and lint
 ```
@@ -40,4 +40,9 @@ make helm-generate.openriti-control-plane
 
 - **Source**: `config/rbac/role.yaml`
 - **Destination**: `<chart-dir>/templates/controller-manager/controller-manager-role.yaml`
+
+### 3. Webhook configurations
+
+- **Source**: `config/webhook/manifests.yaml`
+- **Destination**: `<chart-dir>/templates/controller-manager/{mutating,validating}-webhook-configuration.yaml`
 
