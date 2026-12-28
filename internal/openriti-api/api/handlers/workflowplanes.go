@@ -26,6 +26,10 @@ func (h *Handler) ListWorkflowPlanes(
 
 	result, err := h.services.WorkflowPlaneService.ListWorkflowPlanes(ctx, request.NamespaceName, opts)
 	if err != nil {
+		var validationErr *services.ValidationError
+		if errors.As(err, &validationErr) {
+			return gen.ListWorkflowPlanes400JSONResponse{BadRequestJSONResponse: badRequest(validationErr.Msg)}, nil
+		}
 		h.logger.Error("Failed to list workflow planes", "error", err)
 		return gen.ListWorkflowPlanes500JSONResponse{InternalErrorJSONResponse: internalError()}, nil
 	}

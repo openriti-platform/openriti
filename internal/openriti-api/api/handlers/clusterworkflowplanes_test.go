@@ -81,6 +81,33 @@ func TestListClusterWorkflowPlanesHandler(t *testing.T) {
 		require.True(t, ok, "expected 200 response, got %T", resp)
 		assert.Empty(t, typed.Items)
 	})
+
+	t.Run("validation error returns 400", func(t *testing.T) {
+		mockSvc := cwpmocks.NewMockService(t)
+		mockSvc.EXPECT().ListClusterWorkflowPlanes(mock.Anything, mock.Anything).
+			Return(nil, &svcpkg.ValidationError{Msg: "invalid cursor"})
+		h := newHandlerWithClusterWorkflowPlaneService(mockSvc)
+
+		cursor := "%%%"
+		resp, err := h.ListClusterWorkflowPlanes(ctx, gen.ListClusterWorkflowPlanesRequestObject{
+			Params: gen.ListClusterWorkflowPlanesParams{Cursor: &cursor},
+		})
+		require.NoError(t, err)
+		typed, ok := resp.(gen.ListClusterWorkflowPlanes400JSONResponse)
+		require.True(t, ok, "expected 400 response, got %T", resp)
+		assert.Equal(t, "invalid cursor", typed.Error)
+	})
+
+	t.Run("unexpected error returns 500", func(t *testing.T) {
+		mockSvc := cwpmocks.NewMockService(t)
+		mockSvc.EXPECT().ListClusterWorkflowPlanes(mock.Anything, mock.Anything).
+			Return(nil, errors.New("backend unavailable"))
+		h := newHandlerWithClusterWorkflowPlaneService(mockSvc)
+
+		resp, err := h.ListClusterWorkflowPlanes(ctx, gen.ListClusterWorkflowPlanesRequestObject{})
+		require.NoError(t, err)
+		assert.IsType(t, gen.ListClusterWorkflowPlanes500JSONResponse{}, resp)
+	})
 }
 
 // --- GetClusterWorkflowPlane Handler ---

@@ -94,6 +94,33 @@ func TestListWorkflowPlanesHandler(t *testing.T) {
 		require.True(t, ok, "expected 200 response, got %T", resp)
 		assert.Empty(t, typed.Items)
 	})
+
+	t.Run("validation error returns 400", func(t *testing.T) {
+		mockSvc := workflowplanemocks.NewMockService(t)
+		mockSvc.EXPECT().ListWorkflowPlanes(mock.Anything, ns, mock.Anything).
+			Return(nil, &svcpkg.ValidationError{Msg: "invalid cursor"})
+		h := newHandlerWithWorkflowPlaneService(mockSvc)
+
+		resp, err := h.ListWorkflowPlanes(ctx, gen.ListWorkflowPlanesRequestObject{
+			NamespaceName: ns,
+			Params:        gen.ListWorkflowPlanesParams{Cursor: ptr.To("%%%")},
+		})
+		require.NoError(t, err)
+		typed, ok := resp.(gen.ListWorkflowPlanes400JSONResponse)
+		require.True(t, ok, "expected 400 response, got %T", resp)
+		assert.Equal(t, "invalid cursor", typed.Error)
+	})
+
+	t.Run("unexpected error returns 500", func(t *testing.T) {
+		mockSvc := workflowplanemocks.NewMockService(t)
+		mockSvc.EXPECT().ListWorkflowPlanes(mock.Anything, ns, mock.Anything).
+			Return(nil, errors.New("backend unavailable"))
+		h := newHandlerWithWorkflowPlaneService(mockSvc)
+
+		resp, err := h.ListWorkflowPlanes(ctx, gen.ListWorkflowPlanesRequestObject{NamespaceName: ns})
+		require.NoError(t, err)
+		assert.IsType(t, gen.ListWorkflowPlanes500JSONResponse{}, resp)
+	})
 }
 
 // --- GetWorkflowPlane Handler ---

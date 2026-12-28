@@ -175,20 +175,81 @@ func TestDecodeCursor_EmptyString(t *testing.T) {
 	assert.Equal(t, paginationCursor{}, out)
 }
 
-func TestDecodeCursor_InvalidBase64(t *testing.T) {
-	_, err := decodeCursor("%%%")
+func TestDecodeCursor_Invalid(t *testing.T) {
+	tests := []struct {
+		name   string
+		cursor string
+	}{
+		{
+			name:   "invalid base64",
+			cursor: "%%%",
+		},
+		{
+			name:   "invalid json",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte("{invalid-json")),
+		},
+		{
+			name:   "negative skip",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte(`{"c":"tok","s":-1}`)),
+		},
+	}
 
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "invalid cursor")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := decodeCursor(tt.cursor)
+			require.Error(t, err)
+			assert.ErrorContains(t, err, "invalid cursor")
+			var validationErr *ValidationError
+			assert.ErrorAs(t, err, &validationErr)
+		})
+	}
 }
 
-func TestDecodeCursor_InvalidJSON(t *testing.T) {
-	invalidJSONCursor := base64.RawURLEncoding.EncodeToString([]byte("{invalid-json"))
+func TestDecodeInternalCursor_Invalid(t *testing.T) {
+	tests := []struct {
+		name   string
+		cursor string
+	}{
+		{
+			name:   "empty string",
+			cursor: "",
+		},
+		{
+			name:   "valid cursor",
+			cursor: encodeInternalCursor(internalCursor{Continue: "tok", InternalSkip: 2}),
+		},
+		{
+			name:   "invalid base64",
+			cursor: "%%%",
+		},
+		{
+			name:   "invalid json",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte("{invalid-json")),
+		},
+		{
+			name:   "negative internal skip",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte(`{"c":"tok","is":-1}`)),
+		},
+	}
 
-	_, err := decodeCursor(invalidJSONCursor)
-
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "invalid cursor")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := decodeInternalCursor(tt.cursor)
+			switch tt.name {
+			case "empty string":
+				require.NoError(t, err)
+				assert.Equal(t, internalCursor{}, got)
+			case "valid cursor":
+				require.NoError(t, err)
+				assert.Equal(t, internalCursor{Continue: "tok", InternalSkip: 2}, got)
+			default:
+				require.Error(t, err)
+				assert.ErrorContains(t, err, "invalid cursor")
+				var validationErr *ValidationError
+				assert.ErrorAs(t, err, &validationErr)
+			}
+		})
+	}
 }
 
 func TestPreFilteredList_NoFilters(t *testing.T) {
@@ -495,4 +556,82 @@ func TestFilteredList_EmptyCursor(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "", gotCursor)
 	assert.Equal(t, []int{42}, result.Items)
+}
+
+func TestFilteredList_InvalidCursorReturnsValidationError(t *testing.T) {
+	tests := []struct {
+		name   string
+		cursor string
+	}{
+		{
+			name:   "invalid base64",
+			cursor: "%%%",
+		},
+		{
+			name:   "invalid json",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte("{invalid-json")),
+		},
+		{
+			name:   "negative skip",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte(`{"c":"tok","s":-1}`)),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			listResource := func(_ context.Context, _ ListOptions) (*ListResult[int], error) {
+				t.Fatal("listResource must not be called for invalid cursor")
+				return nil, nil
+			}
+			checker := NewAuthzChecker(authzmocks.NewMockPDP(t), slog.Default())
+
+			_, err := FilteredList(
+				context.Background(),
+				ListOptions{Limit: 10, Cursor: tt.cursor},
+				checker,
+				listResource,
+				intCheckRequest,
+			)
+
+			require.Error(t, err)
+			var validationErr *ValidationError
+			assert.ErrorAs(t, err, &validationErr)
+		})
+	}
+}
+
+func TestPreFilteredList_InvalidCursorReturnsValidationError(t *testing.T) {
+	tests := []struct {
+		name   string
+		cursor string
+	}{
+		{
+			name:   "invalid base64",
+			cursor: "%%%",
+		},
+		{
+			name:   "invalid json",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte("{invalid-json")),
+		},
+		{
+			name:   "negative internal skip",
+			cursor: base64.RawURLEncoding.EncodeToString([]byte(`{"c":"tok","is":-1}`)),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			listResource := func(_ context.Context, _ ListOptions) (*ListResult[int], error) {
+				t.Fatal("listResource must not be called for invalid cursor")
+				return nil, nil
+			}
+			filtered := PreFilteredList(listResource, func(item int) bool { return item > 0 })
+
+			_, err := filtered(context.Background(), ListOptions{Limit: 10, Cursor: tt.cursor})
+
+			require.Error(t, err)
+			var validationErr *ValidationError
+			assert.ErrorAs(t, err, &validationErr)
+		})
+	}
 }
