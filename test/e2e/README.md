@@ -242,7 +242,7 @@ Source: [`suites/build/build_test.go:90`](suites/build/build_test.go#L90)
 3. Per builder, wait up to 20 min for its WorkflowRun (Argo Workflow) to succeed; for the dockerfile case, also assert live build-pod logs are streamable
 4. Assert the build produced a ComponentRelease, the ReleaseBinding reaches Ready, and the workload pod runs the built image
 5. Probe the rendered Service for TCP reachability from a tester pod
-6. Solo specs: a build without `workload.yaml` auto-generates the Workload CR; SecretReference values resolve into the rendered Argo Workflow via CEL
+6. Solo specs: a build without `workload.yaml` auto-generates the Workload CR; SecretReference values resolve into the rendered Argo Workflow via CEL; a signed GitHub push webhook auto-builds and deploys the pushed commit, while a bad signature, another branch or an unrelated path starts no build
 
 </details>
 

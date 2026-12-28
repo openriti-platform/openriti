@@ -44,6 +44,7 @@ const (
 	componentExternalRefs    = "extref-svc"
 	componentPrivate         = "pvt-svc"
 	componentLogs            = "logs-svc"
+	componentAutoBuild       = "autobuild-svc"
 
 	releaseBindingSuffix = "-" + envDev
 
@@ -167,6 +168,21 @@ func platformResourcesYAML() string {
 // configured. The Component uses autoDeploy=true so the build pipeline's
 // generated Workload triggers a ComponentRelease + ReleaseBinding automatically.
 func buildComponentYAML(name, componentType, workflowName, gitURL, appPath, dockerfilePath string) string {
+	return mustYAMLDocs(newBuildComponent(name, componentType, workflowName, gitURL, appPath, dockerfilePath))
+}
+
+// autoBuildComponentYAML is buildComponentYAML with autoBuild enabled, so the
+// build is started by a git webhook instead of an applied WorkflowRun.
+func autoBuildComponentYAML(name, componentType, workflowName, gitURL, appPath, dockerfilePath string) string {
+	comp := newBuildComponent(name, componentType, workflowName, gitURL, appPath, dockerfilePath)
+	autoBuild := true
+	comp.Spec.AutoBuild = &autoBuild
+	return mustYAMLDocs(comp)
+}
+
+func newBuildComponent(
+	name, componentType, workflowName, gitURL, appPath, dockerfilePath string,
+) *openritiv1alpha1.Component {
 	params := map[string]any{
 		"repository": map[string]any{
 			"url":     gitURL,
@@ -189,7 +205,7 @@ func buildComponentYAML(name, componentType, workflowName, gitURL, appPath, dock
 	if err != nil {
 		panic(err)
 	}
-	comp := &openritiv1alpha1.Component{
+	return &openritiv1alpha1.Component{
 		TypeMeta: metav1.TypeMeta{APIVersion: openRitiAPIVer, Kind: "Component"},
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
@@ -214,7 +230,6 @@ func buildComponentYAML(name, componentType, workflowName, gitURL, appPath, dock
 			},
 		},
 	}
-	return mustYAMLDocs(comp)
 }
 
 // workflowRunYAML pairs with buildComponentYAML to actually kick off the build.
