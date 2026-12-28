@@ -123,7 +123,7 @@ func (r *DataPlaneResult) GetObservabilityPlane(ctx context.Context, c client.Cl
 // When ref is set, it fetches exactly what the ref specifies based on Kind.
 func GetDataPlaneFromRef(
 	ctx context.Context,
-	c client.Client,
+	c client.Reader,
 	namespace string,
 	ref *openritiv1alpha1.DataPlaneRef,
 ) (*DataPlaneResult, error) {
@@ -157,7 +157,7 @@ func GetDataPlaneFromRef(
 	}
 }
 
-func getDefaultDataPlane(ctx context.Context, c client.Client, namespace string) (*DataPlaneResult, error) {
+func getDefaultDataPlane(ctx context.Context, c client.Reader, namespace string) (*DataPlaneResult, error) {
 	if namespace != "" {
 		dp := &openritiv1alpha1.DataPlane{}
 		if err := c.Get(ctx, client.ObjectKey{Namespace: namespace, Name: DefaultPlaneName}, dp); err == nil {
