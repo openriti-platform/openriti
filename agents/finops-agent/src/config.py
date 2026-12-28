@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from urllib.parse import urlparse
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import SettingsConfigDict
 
 from common.config import CommonSettings
@@ -33,7 +33,7 @@ class Settings(CommonSettings):
     sql_backend_uri: str = ""
 
     finops_llm_max_tokens: int = 16384
-    tool_result_max_chars: int = 8000
+    tool_result_max_chars: int = Field(default=8000, ge=0)
 
     max_concurrent_analyses: int = 5
     analysis_timeout_seconds: int = 600
