@@ -657,18 +657,23 @@ apply_coredns_config() {
     log_success "CoreDNS config applied"
 }
 
-# Read CA cert from the cluster-gateway-ca ConfigMap in the control plane.
+# Read the public CA cert from the cert-manager cluster-gateway-ca Secret in the control plane.
 # Sets caller-scoped variable: ca_crt
 read_cluster_gateway_ca() {
-    if ! kubectl get configmap cluster-gateway-ca -n "$CONTROL_PLANE_NS" >/dev/null 2>&1; then
-        log_error "ConfigMap 'cluster-gateway-ca' not found in namespace '$CONTROL_PLANE_NS'"
+    local ca_crt_b64
+    if ! ca_crt_b64=$(kubectl get secret cluster-gateway-ca -n "$CONTROL_PLANE_NS" \
+        -o jsonpath='{.data.ca\.crt}' 2>/dev/null); then
+        log_error "Secret 'cluster-gateway-ca' not found in namespace '$CONTROL_PLANE_NS'"
         return 1
     fi
-    ca_crt=$(kubectl get configmap cluster-gateway-ca -n "$CONTROL_PLANE_NS" -o jsonpath='{.data.ca\.crt}')
-    if [[ -z "$ca_crt" ]]; then
-        log_error "ca.crt field is empty in ConfigMap 'cluster-gateway-ca'"
+    if [[ -z "$ca_crt_b64" ]]; then
+        log_error "ca.crt field is empty in secret 'cluster-gateway-ca'"
         return 1
     fi
+    ca_crt=$(echo "$ca_crt_b64" | base64 -d) || {
+        log_error "Failed to decode cluster-gateway CA certificate"
+        return 1
+    }
 }
 
 # Copy cluster-gateway CA (public cert only) from control plane to data plane namespace
@@ -988,13 +993,10 @@ install_control_plane() {
     fi
 }
 
-# Extract the cluster-gateway CA certificate from the cert-manager Secret
-# and populate the ConfigMap that controller-manager and cluster-agents use
-# to verify the gateway server.
-extract_cluster_gateway_ca() {
-    log_info "Extracting cluster-gateway CA certificate..."
-
-    # Wait for cert-manager to issue the cluster-gateway CA certificate
+# Wait for cert-manager to issue the cluster-gateway CA certificate that the
+# planes' agents verify the gateway server against.
+wait_for_cluster_gateway_ca() {
+    log_info "Waiting for cluster-gateway CA certificate..."
     if kubectl wait -n "$CONTROL_PLANE_NS" \
         --for=condition=Ready certificate/cluster-gateway-ca --timeout=120s >/dev/null 2>&1; then
         log_success "cluster-gateway-ca certificate is ready"
@@ -1002,31 +1004,6 @@ extract_cluster_gateway_ca() {
         log_error "Timed out waiting for cluster-gateway-ca certificate"
         return 1
     fi
-
-    # Extract the public CA cert into the ConfigMap
-    local ca_crt_b64
-    ca_crt_b64=$(kubectl get secret cluster-gateway-ca -n "$CONTROL_PLANE_NS" \
-        -o jsonpath='{.data.ca\.crt}')
-    if [[ -z "$ca_crt_b64" ]]; then
-        log_error "ca.crt field is empty in secret 'cluster-gateway-ca'"
-        return 1
-    fi
-
-    local ca_crt
-    ca_crt=$(echo "$ca_crt_b64" | base64 -d) || {
-        log_error "Failed to decode cluster-gateway CA certificate"
-        return 1
-    }
-
-    kubectl create configmap cluster-gateway-ca \
-        --from-literal=ca.crt="$ca_crt" \
-        -n "$CONTROL_PLANE_NS" \
-        --dry-run=client -o yaml | kubectl apply -f - >/dev/null 2>&1 || {
-        log_error "Failed to create cluster-gateway-ca ConfigMap"
-        return 1
-    }
-
-    log_success "cluster-gateway-ca ConfigMap populated"
 }
 
 # Install OpenRiti Data Plane

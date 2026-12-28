@@ -317,16 +317,9 @@ EOF
     $KUBECTL wait -n "$CONTROL_PLANE_NS" \
         --for=condition=available --timeout=300s deployment --all
 
-    # Populate the cluster-gateway CA ConfigMap the planes' agents verify against.
-    step "Extracting cluster-gateway CA"
+    step "Waiting for the cluster-gateway CA"
     $KUBECTL wait -n "$CONTROL_PLANE_NS" \
         --for=condition=Ready certificate/cluster-gateway-ca --timeout=120s
-    local ca_crt
-    ca_crt=$($KUBECTL get secret cluster-gateway-ca -n "$CONTROL_PLANE_NS" \
-        -o jsonpath='{.data.ca\.crt}' | base64 -d)
-    $KUBECTL create configmap cluster-gateway-ca \
-        --from-literal=ca.crt="$ca_crt" \
-        -n "$CONTROL_PLANE_NS" --dry-run=client -o yaml | $KUBECTL apply -f -
 }
 
 install_default_resources() {
@@ -340,7 +333,8 @@ copy_gateway_ca() {
     local ns="$1"
     $KUBECTL create namespace "$ns" --dry-run=client -o yaml | $KUBECTL apply -f -
     local ca_crt
-    ca_crt=$($KUBECTL get configmap cluster-gateway-ca -n "$CONTROL_PLANE_NS" -o jsonpath='{.data.ca\.crt}')
+    ca_crt=$($KUBECTL get secret cluster-gateway-ca -n "$CONTROL_PLANE_NS" \
+        -o jsonpath='{.data.ca\.crt}' | base64 -d)
     $KUBECTL create configmap cluster-gateway-ca \
         --from-literal=ca.crt="$ca_crt" \
         -n "$ns" --dry-run=client -o yaml | $KUBECTL apply -f -

@@ -159,22 +159,13 @@ kubectl wait -n openriti-control-plane \
   --for=condition=available --timeout=300s deployment --all
 ```
 
-### Extract Cluster Gateway CA
+### Wait for the Cluster Gateway CA
 
-Wait for cert-manager to issue the cluster-gateway CA certificate, then populate the ConfigMap that the controller-manager and cluster-agents use to verify the gateway server.
+Wait for cert-manager to issue the cluster-gateway CA certificate. Each plane below copies its public cert so the cluster-agent can verify the gateway server.
 
 ```bash
-# Wait for the cert-manager secret to be ready
 kubectl wait -n openriti-control-plane \
   --for=condition=Ready certificate/cluster-gateway-ca --timeout=120s
-
-# Extract the public CA cert into the ConfigMap
-kubectl get secret cluster-gateway-ca -n openriti-control-plane \
-  -o jsonpath='{.data.ca\.crt}' | base64 -d | \
-  kubectl create configmap cluster-gateway-ca \
-    --from-file=ca.crt=/dev/stdin \
-    -n openriti-control-plane \
-    --dry-run=client -o yaml | kubectl apply -f -
 ```
 
 ## 4. Install Default Resources
@@ -192,8 +183,8 @@ kubectl label namespace default openriti.dev/control-plane=true --overwrite
 kubectl create namespace openriti-data-plane --dry-run=client -o yaml | kubectl apply -f -
 
 # Copy cluster-gateway CA (public cert only) so the agent can verify the gateway server
-CA_CRT=$(kubectl get configmap cluster-gateway-ca \
-  -n openriti-control-plane -o jsonpath='{.data.ca\.crt}')
+CA_CRT=$(kubectl get secret cluster-gateway-ca \
+  -n openriti-control-plane -o jsonpath='{.data.ca\.crt}' | base64 -d)
 
 kubectl create configmap cluster-gateway-ca \
   --from-literal=ca.crt="$CA_CRT" \
@@ -274,8 +265,8 @@ EOF
 kubectl create namespace openriti-workflow-plane --dry-run=client -o yaml | kubectl apply -f -
 
 # Copy cluster-gateway CA (public cert only) so the agent can verify the gateway server
-CA_CRT=$(kubectl get configmap cluster-gateway-ca \
-  -n openriti-control-plane -o jsonpath='{.data.ca\.crt}')
+CA_CRT=$(kubectl get secret cluster-gateway-ca \
+  -n openriti-control-plane -o jsonpath='{.data.ca\.crt}' | base64 -d)
 
 kubectl create configmap cluster-gateway-ca \
   --from-literal=ca.crt="$CA_CRT" \
@@ -379,8 +370,8 @@ See [registry-cache/README.md](../registry-cache/README.md) for details and how 
 kubectl create namespace openriti-observability-plane --dry-run=client -o yaml | kubectl apply -f -
 
 # Copy cluster-gateway CA (public cert only) so the agent can verify the gateway server
-CA_CRT=$(kubectl get configmap cluster-gateway-ca \
-  -n openriti-control-plane -o jsonpath='{.data.ca\.crt}')
+CA_CRT=$(kubectl get secret cluster-gateway-ca \
+  -n openriti-control-plane -o jsonpath='{.data.ca\.crt}' | base64 -d)
 
 kubectl create configmap cluster-gateway-ca \
   --from-literal=ca.crt="$CA_CRT" \
