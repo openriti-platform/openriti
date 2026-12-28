@@ -4,6 +4,7 @@
 """Tests for ``Settings._validate_backend_config``."""
 
 import pytest
+from pydantic import ValidationError
 
 from src.config import Settings
 
@@ -11,6 +12,39 @@ from src.config import Settings
 def test_sqlite_default_uri_is_filled_in():
     s = Settings(report_backend="sqlite", sql_backend_uri="")
     assert s.sql_backend_uri == "sqlite+aiosqlite:///data/finops_reports.db"
+
+
+def test_report_backend_defaults_to_sqlite(monkeypatch):
+    monkeypatch.delenv("REPORT_BACKEND", raising=False)
+    monkeypatch.delenv("SQL_BACKEND_URI", raising=False)
+    s = Settings()
+    assert s.report_backend == "sqlite"
+    assert s.sql_backend_uri == "sqlite+aiosqlite:///data/finops_reports.db"
+
+
+def test_sqlite_aiosqlite_uri_accepted():
+    s = Settings(report_backend="sqlite", sql_backend_uri="sqlite+aiosqlite:///tmp/reports.db")
+    assert s.sql_backend_uri == "sqlite+aiosqlite:///tmp/reports.db"
+
+
+@pytest.mark.parametrize(
+    ("backend", "uri"),
+    [
+        ("mysql", "mysql+pymysql://user:pass@host:3306/db"),
+        ("mongodb", "mongodb://user:pass@host:27017/db"),
+        ("not-a-backend", "not-a-backend://host/db"),
+        ("", ""),
+        ("mysql", ""),
+    ],
+)
+def test_unsupported_report_backend_is_rejected(backend, uri):
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(report_backend=backend, sql_backend_uri=uri)
+    errors = exc_info.value.errors()
+    assert len(errors) == 1
+    assert errors[0]["loc"] == ("report_backend",)
+    assert errors[0]["type"] == "literal_error"
+    assert errors[0]["ctx"]["expected"] == "'sqlite' or 'postgresql'"
 
 
 def test_postgresql_requires_uri():

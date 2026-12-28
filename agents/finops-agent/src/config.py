@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import model_validator
@@ -29,7 +30,7 @@ class Settings(CommonSettings):
 
 
 
-    report_backend: str = "sqlite"
+    report_backend: Literal["sqlite", "postgresql"] = "sqlite"
     sql_backend_uri: str = ""
 
     finops_llm_max_tokens: int = 16384
