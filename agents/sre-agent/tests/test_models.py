@@ -74,6 +74,23 @@ def test_evidence_discriminator_resolves_each_type():
     assert trace.evidence.type == "trace"
 
 
+@pytest.mark.parametrize(
+    ("raw_level", "expected_level"),
+    [
+        ("error", LogLevel.ERROR),
+        ("WARNING", LogLevel.WARN),
+        ("fatal", LogLevel.ERROR),
+        ("critical", LogLevel.ERROR),
+        ("panic", LogLevel.ERROR),
+        ("trace", LogLevel.DEBUG),
+        ("not-a-log-level", LogLevel.UNDEFINED),
+    ],
+)
+def test_log_line_normalizes_level(raw_level, expected_level):
+    line = LogLine(timestamp="t", level=raw_level, log="x")
+    assert line.level == expected_level
+
+
 def test_log_evidence_requires_at_least_one_line():
     with pytest.raises(ValidationError):
         LogEvidence(log_lines=[])
