@@ -150,6 +150,8 @@ spec:
             value: "${'openriti.dev/release-line' in metadata.labels ? 'v1-' + metadata.labels['openriti.dev/release-line'] : 'v1'}"
           - name: git-secret
             value: ${metadata.workflowRunName}-git-secret
+          - name: registry-endpoint
+            value: ttl.sh/openriti-builds
           - name: registry-push-secret
             value: ${metadata.workflowRunName}-registry-push-secret
           - name: api-spec-path
