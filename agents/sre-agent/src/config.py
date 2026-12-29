@@ -48,7 +48,9 @@ class Settings(CommonSettings):
             raise ValueError("report_backend='postgresql' requires: sql_backend_uri")
         if self.report_backend == "sqlite" and not self.sql_backend_uri:
             self.sql_backend_uri = "sqlite+aiosqlite:///data/rca_reports.db"
-        if self.sql_backend_uri and not self.sql_backend_uri.startswith(self.report_backend):
+        # SQLAlchemy URIs take the form ``dialect[+driver]://...``.
+        dialect = self.sql_backend_uri.partition("://")[0].partition("+")[0]
+        if self.sql_backend_uri and dialect != self.report_backend:
             raise ValueError(
                 f"sql_backend_uri scheme must match report_backend='{self.report_backend}'"
             )
