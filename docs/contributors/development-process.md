@@ -11,8 +11,10 @@ Each Monday maintainers and contributors are expected to do the retrospective an
 We use two GitHub boards to track issues.
 - [OpenRiti Release Management](https://github.com/orgs/openriti-platform/projects/5) - Tracks higher level 
 feature requirements, improvements and bugs. Features will be represented with type/epic issues. 
-- [OpenRiti Development](https://github.com/orgs/openriti-platform/projects/7) - Development teams track 
+- [OpenRiti Development](https://github.com/orgs/openriti-platform/projects/7) (private to the openriti-platform organization) - Development teams track 
 tasks that will deliver new product features, bug fixes, improvements to the product. Only type/task issues will be added to this board.
+
+> Note: the OpenRiti Development board is private to the openriti-platform organization; external contributors cannot view it even with the link above. If you need to follow sprint planning, ask a maintainer for access or track progress via the public issues and pull requests.
 
 # Issue Triaging
 
