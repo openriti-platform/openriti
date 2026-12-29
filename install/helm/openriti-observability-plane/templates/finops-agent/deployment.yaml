@@ -38,7 +38,10 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/finops-agent/config-map.yaml") . | sha256sum }}
+        {{- with .Values.finOpsAgent.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        checksum/config: {{ print (include (print $.Template.BasePath "/finops-agent/config-map.yaml") .) (include (print $.Template.BasePath "/finops-agent/extra-files-configmap.yaml") .) | sha256sum }}
         checksum/observer-auth-config: {{ include (print $.Template.BasePath "/observer/observer-auth-configmap.yaml") . | sha256sum }}
       labels:
         {{- with .Values.finOpsAgent.podLabels }}
@@ -76,6 +79,10 @@ spec:
         runAsUser: 12000
         runAsGroup: 12000
         fsGroup: 12000
+      {{- with .Values.finOpsAgent.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
       - name: finops-agent
         image: "{{ include "openriti-observability-plane.image" (dict "context" . "image" .Values.finOpsAgent.image) }}"
@@ -126,6 +133,9 @@ spec:
         - name: data
           mountPath: /app/data
         {{- end }}
+        {{- with .Values.finOpsAgent.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
 
         securityContext:
           allowPrivilegeEscalation: false
@@ -147,5 +157,13 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: finops-agent
+      {{- end }}
+      {{- if .Values.finOpsAgent.extraFiles }}
+      - name: extra-files
+        configMap:
+          name: finops-agent-extra-files
+      {{- end }}
+      {{- with .Values.finOpsAgent.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
       {{- end }}
 {{- end }}

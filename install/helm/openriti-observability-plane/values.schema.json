@@ -872,6 +872,36 @@
           "title": "extraEnvs",
           "type": "array"
         },
+        "extraFiles": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "Files to add to the FinOps agent pod, as a map of file name to content. A string is written as given, anything else as YAML. Templates in the content are not evaluated. The chart adds them as a volume named extra-files, which initContainers and extraVolumeMounts can mount. They are stored in a ConfigMap, so do not put secrets in them.",
+          "required": [],
+          "title": "extraFiles",
+          "type": "object"
+        },
+        "extraVolumeMounts": {
+          "default": [],
+          "description": "Extra volume mounts to add to the FinOps agent container",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "extraVolumeMounts",
+          "type": "array"
+        },
+        "extraVolumes": {
+          "default": [],
+          "description": "Extra volumes to add to the FinOps agent pod",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "extraVolumes",
+          "type": "array"
+        },
         "http": {
           "additionalProperties": false,
           "description": "HTTPRoute configuration for the FinOps agent",
@@ -926,6 +956,17 @@
           "required": [],
           "title": "image",
           "type": "object"
+        },
+        "initContainers": {
+          "default": [],
+          "description": "Init containers to add to the FinOps agent pod. One with restartPolicy Always runs as a sidecar",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "initContainers",
+          "type": "array"
         },
         "llmAuth": {
           "default": "api_key",
@@ -1022,6 +1063,16 @@
           "description": "OpenRiti API URL for authorization service",
           "title": "openritiApiUrl",
           "type": "string"
+        },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Annotations to add to FinOps agent pods",
+          "required": [],
+          "title": "podAnnotations",
+          "type": "object"
         },
         "podLabels": {
           "additionalProperties": {
@@ -1651,6 +1702,36 @@
           "title": "extraEnvs",
           "type": "array"
         },
+        "extraFiles": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "Files to add to the Observer pod, as a map of file name to content. A string is written as given, anything else as YAML. Templates in the content are not evaluated. The chart adds them as a volume named extra-files, which initContainers and extraVolumeMounts can mount. They are stored in a ConfigMap, so do not put secrets in them.",
+          "required": [],
+          "title": "extraFiles",
+          "type": "object"
+        },
+        "extraVolumeMounts": {
+          "default": [],
+          "description": "Extra volume mounts to add to the Observer container",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "extraVolumeMounts",
+          "type": "array"
+        },
+        "extraVolumes": {
+          "default": [],
+          "description": "Extra volumes to add to the Observer pod",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "extraVolumes",
+          "type": "array"
+        },
         "featurePreview": {
           "additionalProperties": false,
           "description": "Features available for evaluation and not recommended for production use. Each one states its own default; they may change or be removed, and are not covered by upgrade guarantees.",
@@ -1751,6 +1832,17 @@
           "title": "image",
           "type": "object"
         },
+        "initContainers": {
+          "default": [],
+          "description": "Init containers to add to the Observer pod. One with restartPolicy Always runs as a sidecar",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "initContainers",
+          "type": "array"
+        },
         "internalService": {
           "additionalProperties": false,
           "description": "Kubernetes service configuration for the Observer internal API (v1alpha1 alert CRUD)",
@@ -1828,6 +1920,16 @@
           "description": "Optional OAuth2 scope to request in the client credentials token request",
           "title": "oauthScope",
           "type": "string"
+        },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Annotations to add to Observer pods",
+          "required": [],
+          "title": "podAnnotations",
+          "type": "object"
         },
         "podLabels": {
           "additionalProperties": {
@@ -2185,6 +2287,36 @@
           "title": "extraEnvs",
           "type": "array"
         },
+        "extraFiles": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "Files to add to the RCA agent pod, as a map of file name to content. A string is written as given, anything else as YAML. Templates in the content are not evaluated. The chart adds them as a volume named extra-files, which initContainers and extraVolumeMounts can mount. They are stored in a ConfigMap, so do not put secrets in them.",
+          "required": [],
+          "title": "extraFiles",
+          "type": "object"
+        },
+        "extraVolumeMounts": {
+          "default": [],
+          "description": "Extra volume mounts to add to the RCA agent container",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "extraVolumeMounts",
+          "type": "array"
+        },
+        "extraVolumes": {
+          "default": [],
+          "description": "Extra volumes to add to the RCA agent pod",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "extraVolumes",
+          "type": "array"
+        },
         "http": {
           "additionalProperties": false,
           "description": "HTTPRoute configuration for the RCA agent",
@@ -2239,6 +2371,17 @@
           "required": [],
           "title": "image",
           "type": "object"
+        },
+        "initContainers": {
+          "default": [],
+          "description": "Init containers to add to the RCA agent pod. One with restartPolicy Always runs as a sidecar",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "initContainers",
+          "type": "array"
         },
         "llm": {
           "additionalProperties": false,
@@ -2337,6 +2480,16 @@
           "description": "OpenRiti API base URL used by rca-agent",
           "title": "openritiApiUrl",
           "type": "string"
+        },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Annotations to add to RCA agent pods",
+          "required": [],
+          "title": "podAnnotations",
+          "type": "object"
         },
         "podLabels": {
           "additionalProperties": {

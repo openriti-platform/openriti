@@ -32,7 +32,10 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/sre-agent/rca-agent-config.yaml") . | sha256sum }}
+        {{- with .Values.rca.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        checksum/config: {{ print (include (print $.Template.BasePath "/sre-agent/rca-agent-config.yaml") .) (include (print $.Template.BasePath "/sre-agent/extra-files-configmap.yaml") .) | sha256sum }}
         checksum/observer-auth-config: {{ include (print $.Template.BasePath "/observer/observer-auth-configmap.yaml") . | sha256sum }}
       labels:
         {{- with .Values.rca.podLabels }}
@@ -70,6 +73,10 @@ spec:
         runAsUser: 12000
         runAsGroup: 12000
         fsGroup: 12000
+      {{- with .Values.rca.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
       - name: {{ .Values.rca.name }}
         image: "{{ include "openriti-observability-plane.image" (dict "context" . "image" .Values.rca.image) }}"
@@ -118,6 +125,9 @@ spec:
         - name: data
           mountPath: /app/data
         {{- end }}
+        {{- with .Values.rca.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
 
         securityContext:
           allowPrivilegeEscalation: false
@@ -132,5 +142,13 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: {{ .Values.rca.name }}-data
+      {{- end }}
+      {{- if .Values.rca.extraFiles }}
+      - name: extra-files
+        configMap:
+          name: {{ .Values.rca.name }}-extra-files
+      {{- end }}
+      {{- with .Values.rca.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
       {{- end }}
 {{- end }}

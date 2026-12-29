@@ -25,7 +25,10 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/observer/observer-config.yaml") . | sha256sum }}
+        {{- with .Values.observer.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        checksum/config: {{ print (include (print $.Template.BasePath "/observer/observer-config.yaml") .) (include (print $.Template.BasePath "/observer/extra-files-configmap.yaml") .) | sha256sum }}
         checksum/observer-auth-config: {{ include (print $.Template.BasePath "/observer/observer-auth-configmap.yaml") . | sha256sum }}
       labels:
         {{- with .Values.observer.podLabels }}
@@ -61,6 +64,10 @@ spec:
         runAsUser: 65532
         runAsGroup: 65532
         fsGroup: 65532
+      {{- with .Values.observer.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
       {{- $observerImage := dict "repository" "cr.openriti.dev/openriti-platform/observer" }}
       {{- if .Values.observer.image }}
@@ -94,6 +101,9 @@ spec:
         {{- if eq (.Values.observer.alertStoreBackend | default "sqlite") "sqlite" }}
         - name: alert-store-data
           mountPath: /data
+        {{- end }}
+        {{- with .Values.observer.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         livenessProbe:
           httpGet:
@@ -138,4 +148,12 @@ spec:
       - name: alert-store-data
         persistentVolumeClaim:
           claimName: observer-alerts-data
+      {{- end }}
+      {{- if .Values.observer.extraFiles }}
+      - name: extra-files
+        configMap:
+          name: observer-extra-files
+      {{- end }}
+      {{- with .Values.observer.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
       {{- end }}

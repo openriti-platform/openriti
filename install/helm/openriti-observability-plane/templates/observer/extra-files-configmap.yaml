@@ -1,0 +1,2 @@
+{{- /* Part of checksum/config, so it must render to nothing without extraFiles */ -}}
+{{- include "openriti-observability-plane.extraFilesConfigMap" (dict "context" . "component" "observer" "files" .Values.observer.extraFiles) -}}

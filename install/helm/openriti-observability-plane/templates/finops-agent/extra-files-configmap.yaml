@@ -1,0 +1,4 @@
+{{- /* Part of checksum/config, so it must render to nothing without extraFiles */ -}}
+{{- if .Values.finOpsAgent.enabled }}
+{{- include "openriti-observability-plane.extraFilesConfigMap" (dict "context" . "component" "finops-agent" "files" .Values.finOpsAgent.extraFiles) -}}
+{{- end -}}

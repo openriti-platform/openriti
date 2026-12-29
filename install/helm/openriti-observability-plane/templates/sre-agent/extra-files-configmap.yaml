@@ -1,0 +1,4 @@
+{{- /* Part of checksum/config, so it must render to nothing without extraFiles */ -}}
+{{- if .Values.rca.enabled }}
+{{- include "openriti-observability-plane.extraFilesConfigMap" (dict "context" . "component" .Values.rca.name "files" .Values.rca.extraFiles) -}}
+{{- end -}}

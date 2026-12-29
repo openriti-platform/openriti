@@ -123,6 +123,37 @@ app.kubernetes.io/component: {{ .component }}
 {{- end }}
 
 {{/*
+Extra files ConfigMap
+Renders a component's extraFiles as the <component>-extra-files ConfigMap, or
+nothing when there are none.
+
+Usage:
+  {{ include "openriti-observability-plane.extraFilesConfigMap" (dict "context" . "component" "my-component" "files" .Values.myComponent.extraFiles) }}
+
+Parameters:
+  - context: The current Helm context (usually .)
+  - component: The component name
+  - files: Map of file name to content. A string is written as given, anything else as YAML
+*/}}
+{{- define "openriti-observability-plane.extraFilesConfigMap" -}}
+{{- if .files -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .component }}-extra-files
+  namespace: {{ .context.Release.Namespace }}
+  labels:
+    {{- include "openriti-observability-plane.componentLabels" (dict "context" .context "component" .component) | nindent 4 }}
+data:
+  {{- range $name, $content := .files }}
+  {{- /* Quoted, because Helm 3 trims blank lines from the end of a manifest.
+         toYaml drops the final newline, which a trailing block string needs. */}}
+  {{ $name | quote }}: {{ kindIs "string" $content | ternary $content (toYaml $content | printf "%s\n") | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Platform identity labels
 Attribution labels for platform components observability. They let the
 observability plane tell which OpenRiti plane a log record came from.

@@ -500,6 +500,14 @@
           "title": "extraEnv",
           "type": "array"
         },
+        "extraFiles": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "Files to add to the Backstage pod, as a map of file name to content. A string is written as given, anything else as YAML. Templates in the content are not evaluated. The chart adds them as a volume named extra-files, which initContainers and extraVolumeMounts can mount. They are stored in a ConfigMap, so do not put secrets in them. For Backstage's own configuration, use appConfig instead.",
+          "required": [],
+          "title": "extraFiles",
+          "type": "object"
+        },
         "extraVolumeMounts": {
           "default": [],
           "description": "Extra volume mounts to add to the Backstage container. Use in conjunction with extraVolumes.\n",
@@ -718,6 +726,17 @@
           "required": [],
           "title": "image",
           "type": "object"
+        },
+        "initContainers": {
+          "default": [],
+          "description": "Init containers to add to the Backstage pod. One with restartPolicy Always runs as a sidecar",
+          "items": {
+            "additionalProperties": true,
+            "required": [],
+            "type": "object"
+          },
+          "title": "initContainers",
+          "type": "array"
         },
         "integrations": {
           "additionalProperties": false,
@@ -969,6 +988,16 @@
           "title": "openritiApi",
           "type": "object"
         },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Annotations to add to Backstage pods",
+          "required": [],
+          "title": "podAnnotations",
+          "type": "object"
+        },
         "podDisruptionBudget": {
           "additionalProperties": false,
           "description": "Pod Disruption Budget configuration",
@@ -989,6 +1018,16 @@
           },
           "required": [],
           "title": "podDisruptionBudget",
+          "type": "object"
+        },
+        "podLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Labels to add to Backstage pods, for example azure.workload.identity/use to opt the pod into Azure Workload Identity token projection",
+          "required": [],
+          "title": "podLabels",
           "type": "object"
         },
         "podSecurityContext": {
@@ -1172,7 +1211,7 @@
         },
         "secretName": {
           "default": "",
-          "description": "Name of a Secret containing backstage credentials. Required keys: backend-secret, client-secret, jenkins-api-key. Optional keys: the GitHub token, needed for authenticated GitHub access but not for the pod to start, read from integrations.github.tokenSecretKey (default github-token) when integrations.github.enabled=true, else from github-actions-token when externalCI.githubActions.enabled=true; service-client-secret (if backstage.auth.serviceClientSecretKey is set to a different key). When database.type=postgresql, also requires: postgres-host, postgres-port, postgres-user, postgres-password, postgres-db.",
+          "description": "Name of a Secret containing backstage credentials. Required keys: backend-secret, client-secret, jenkins-api-key. Optional keys: the GitHub token, needed for authenticated GitHub access but not for the pod to start, read from integrations.github.tokenSecretKey (default github-token) when integrations.github.enabled=true, else from github-actions-token when externalCI.githubActions.enabled=true; service-client-secret (if backstage.auth.serviceClientSecretKey is set to a different key). When database.type=postgresql, also requires: postgres-host, postgres-port, postgres-user, postgres-db, and postgres-password unless the login comes from a password file (PGPASSFILE).",
           "title": "secretName",
           "type": "string"
         },

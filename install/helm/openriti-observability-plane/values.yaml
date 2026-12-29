@@ -751,6 +751,54 @@ observer:
   # default: {}
   # @schema
   podLabels: {}
+
+  # @schema
+  # type: object
+  # description: Annotations to add to Observer pods
+  # additionalProperties:
+  #   type: string
+  # default: {}
+  # @schema
+  podAnnotations: {}
+
+  # @schema
+  # type: object
+  # additionalProperties: true
+  # description: Files to add to the Observer pod, as a map of file name to content. A string is written as given, anything else as YAML. Templates in the content are not evaluated. The chart adds them as a volume named extra-files, which initContainers and extraVolumeMounts can mount. They are stored in a ConfigMap, so do not put secrets in them.
+  # default: {}
+  # @schema
+  extraFiles: {}
+
+  # @schema
+  # type: array
+  # description: Init containers to add to the Observer pod. One with restartPolicy Always runs as a sidecar
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  initContainers: []
+
+  # @schema
+  # type: array
+  # description: Extra volumes to add to the Observer pod
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  extraVolumes: []
+
+  # @schema
+  # type: array
+  # description: Extra volume mounts to add to the Observer container
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  extraVolumeMounts: []
+
   # @schema
   # type: object
   # description: CORS configuration for the Observer service
@@ -1874,6 +1922,53 @@ rca:
 
   # @schema
   # type: object
+  # description: Annotations to add to RCA agent pods
+  # additionalProperties:
+  #   type: string
+  # default: {}
+  # @schema
+  podAnnotations: {}
+
+  # @schema
+  # type: object
+  # additionalProperties: true
+  # description: Files to add to the RCA agent pod, as a map of file name to content. A string is written as given, anything else as YAML. Templates in the content are not evaluated. The chart adds them as a volume named extra-files, which initContainers and extraVolumeMounts can mount. They are stored in a ConfigMap, so do not put secrets in them.
+  # default: {}
+  # @schema
+  extraFiles: {}
+
+  # @schema
+  # type: array
+  # description: Init containers to add to the RCA agent pod. One with restartPolicy Always runs as a sidecar
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  initContainers: []
+
+  # @schema
+  # type: array
+  # description: Extra volumes to add to the RCA agent pod
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  extraVolumes: []
+
+  # @schema
+  # type: array
+  # description: Extra volume mounts to add to the RCA agent container
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  extraVolumeMounts: []
+
+  # @schema
+  # type: object
   # description: Authorization configuration for RCA agent
   # @schema
   authz:
@@ -2225,6 +2320,53 @@ finOpsAgent:
   # default: {}
   # @schema
   podLabels: {}
+
+  # @schema
+  # type: object
+  # description: Annotations to add to FinOps agent pods
+  # additionalProperties:
+  #   type: string
+  # default: {}
+  # @schema
+  podAnnotations: {}
+
+  # @schema
+  # type: object
+  # additionalProperties: true
+  # description: Files to add to the FinOps agent pod, as a map of file name to content. A string is written as given, anything else as YAML. Templates in the content are not evaluated. The chart adds them as a volume named extra-files, which initContainers and extraVolumeMounts can mount. They are stored in a ConfigMap, so do not put secrets in them.
+  # default: {}
+  # @schema
+  extraFiles: {}
+
+  # @schema
+  # type: array
+  # description: Init containers to add to the FinOps agent pod. One with restartPolicy Always runs as a sidecar
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  initContainers: []
+
+  # @schema
+  # type: array
+  # description: Extra volumes to add to the FinOps agent pod
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  extraVolumes: []
+
+  # @schema
+  # type: array
+  # description: Extra volume mounts to add to the FinOps agent container
+  # items:
+  #   type: object
+  #   additionalProperties: true
+  # default: []
+  # @schema
+  extraVolumeMounts: []
 
   # @schema
   # type: string

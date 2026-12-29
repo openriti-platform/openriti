@@ -17,7 +17,19 @@ spec:
       {{- include "openriti-control-plane.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- if or .Values.backstage.podAnnotations .Values.backstage.extraFiles }}
+      annotations:
+        {{- with .Values.backstage.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.backstage.extraFiles }}
+        checksum/config: {{ include (print $.Template.BasePath "/backstage/extra-files-configmap.yaml") . | sha256sum }}
+        {{- end }}
+      {{- end }}
       labels:
+        {{- with .Values.backstage.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         app.kubernetes.io/component: backstage
         {{- include "openriti-control-plane.selectorLabels" . | nindent 8 }}
         {{- include "openriti-control-plane.platformIdentityLabels" . | nindent 8 }}
@@ -48,6 +60,10 @@ spec:
       {{- end }}
       {{- with .Values.backstage.podSecurityContext }}
       securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backstage.initContainers }}
+      initContainers:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
@@ -238,11 +254,13 @@ spec:
             secretKeyRef:
               name: {{ .Values.backstage.secretName }}
               key: postgres-user
+        # Optional because the login can come from a password file (PGPASSFILE).
         - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
               name: {{ .Values.backstage.secretName }}
               key: postgres-password
+              optional: true
         - name: POSTGRES_DB
           valueFrom:
             secretKeyRef:
@@ -334,6 +352,11 @@ spec:
       - name: extra-app-config
         configMap:
           name: {{ include "openriti-control-plane.backstage.name" . }}-extra-config
+      {{- end }}
+      {{- if .Values.backstage.extraFiles }}
+      - name: extra-files
+        configMap:
+          name: {{ include "openriti-control-plane.backstage.name" . }}-extra-files
       {{- end }}
       {{- with .Values.backstage.extraVolumes }}
       {{- toYaml . | nindent 6 }}
