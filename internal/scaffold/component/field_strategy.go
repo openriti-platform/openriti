@@ -25,6 +25,7 @@ func NewStrategyDispatcher(renderer *FieldRenderer) *StrategyDispatcher {
 	return &StrategyDispatcher{
 		strategies: []FieldStrategy{
 			// Order matters - more specific strategies first
+			NewOneOfFieldStrategy(),
 			NewMapFieldStrategy(renderer, nestedRenderer),
 			NewObjectFieldStrategy(renderer),
 			NewArrayFieldStrategy(renderer, nestedRenderer),

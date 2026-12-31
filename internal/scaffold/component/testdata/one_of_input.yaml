@@ -1,0 +1,160 @@
+componentName: my-api
+namespace: acme-corp
+projectName: online-store
+includeAllFields: true
+includeFieldDescriptions: true
+includeStructuralComments: true
+traitInstanceNames:
+  probes: app-probes
+---
+apiVersion: openriti.dev/v1alpha1
+kind: ComponentType
+metadata:
+  name: web-app
+spec:
+  workloadType: deployment
+  parameters:
+    openAPIV3Schema:
+      type: object
+      required:
+        - source
+        - target
+      properties:
+        # Required, without a type of its own
+        source:
+          description: "Where the content comes from"
+          oneOf:
+            - title: Git
+              required:
+                - git
+              properties:
+                git:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                    depth:
+                      type: integer
+            - title: Image
+              required:
+                - image
+              properties:
+                image:
+                  type: string
+        # Required object, options without titles
+        target:
+          type: object
+          oneOf:
+            - required:
+                - cluster
+              properties:
+                cluster:
+                  type: string
+            - required:
+                - region
+        # Optional with a default
+        access:
+          default: public
+          oneOf:
+            - type: string
+              enum:
+                - public
+                - private
+            - type: object
+              properties:
+                group:
+                  type: string
+        # Optional, with a type of its own
+        mode:
+          type: string
+          oneOf:
+            - title: Fast
+              enum:
+                - fast
+            - title: Safe
+              enum:
+                - safe
+        # Optional, options in the items
+        rules:
+          type: array
+          items:
+            oneOf:
+              - title: Path
+                type: object
+                required:
+                  - path
+                properties:
+                  path:
+                    type: string
+              - type: string
+        # Optional, options in a field of the items
+        routes:
+          type: array
+          items:
+            type: object
+            properties:
+              visibility:
+                oneOf:
+                  - type: string
+                    enum:
+                      - public
+                  - type: string
+                    enum:
+                      - private
+        # Optional, options in the values
+        labels:
+          type: object
+          additionalProperties:
+            oneOf:
+              - type: string
+              - type: integer
+        # Optional without a default
+        limit:
+          oneOf:
+            - type: integer
+            - type: string
+---
+apiVersion: openriti.dev/v1alpha1
+kind: Trait
+metadata:
+  name: probes
+spec:
+  parameters:
+    openAPIV3Schema:
+      type: object
+      $defs:
+        Handler:
+          description: "Type of probe"
+          x-openriti-backstage-portal:
+            ui:options:
+              hideError: true
+          oneOf:
+            - title: None
+              type: object
+              maxProperties: 0
+            - title: HTTP GET
+              required:
+                - httpGet
+              properties:
+                httpGet:
+                  type: object
+                  title: ""
+                  properties:
+                    port:
+                      type: integer
+                      minimum: 1
+                      title: Port
+                    path:
+                      type: string
+                      default: "/"
+                      title: Path
+      properties:
+        liveness:
+          type: object
+          default: {}
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            handler:
+              $ref: "#/$defs/Handler"

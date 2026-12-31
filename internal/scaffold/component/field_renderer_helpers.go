@@ -42,6 +42,10 @@ func (r *FieldRenderer) buildFieldComment(prop *extv1.JSONSchemaProps) string {
 		parts = append(parts, fmt.Sprintf("also: %s", strings.Join(alternatives, ", ")))
 	}
 
+	if options := oneOfComment(prop); options != "" {
+		parts = append(parts, options)
+	}
+
 	return strings.Join(parts, " | ")
 }
 

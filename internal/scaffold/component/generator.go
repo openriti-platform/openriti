@@ -374,15 +374,11 @@ func (g *Generator) generateSpec(b *YAMLBuilder, result *schemaProcessingResult)
 		b.AddCommentedField("autoDeploy", "true", autoDeployOpts...)
 
 		// Parameters
-		if result.jsonSchema != nil && len(result.jsonSchema.Properties) > 0 {
-			var opts []FieldOption
-			if g.opts.IncludeStructuralComments {
-				opts = append(opts, WithHeadComment(CommentComponentParameters))
-			}
-			b.InMapping("parameters", func(b *YAMLBuilder) {
-				g.renderer.RenderFields(b, result.jsonSchema, result.defaultedObj, 0)
-			}, opts...)
+		var opts []FieldOption
+		if g.opts.IncludeStructuralComments {
+			opts = append(opts, WithHeadComment(CommentComponentParameters))
 		}
+		g.renderer.RenderParameters(b, result.jsonSchema, result.defaultedObj, opts...)
 
 		// Traits
 		if len(g.traitSchemas) > 0 {
@@ -462,15 +458,11 @@ func (g *Generator) generateTraits(b *YAMLBuilder) error {
 		traitBuilder.AddField("instanceName", instanceName, instanceOpts...)
 
 		// Add parameters if trait has schema
-		if result.jsonSchema != nil && len(result.jsonSchema.Properties) > 0 {
-			var paramOpts []FieldOption
-			if g.opts.IncludeStructuralComments {
-				paramOpts = append(paramOpts, WithHeadComment(fmt.Sprintf(CommentTraitParameters, traitName)))
-			}
-			traitBuilder.InMapping("parameters", func(tb *YAMLBuilder) {
-				g.renderer.RenderFields(tb, result.jsonSchema, result.defaultedObj, 0)
-			}, paramOpts...)
+		var paramOpts []FieldOption
+		if g.opts.IncludeStructuralComments {
+			paramOpts = append(paramOpts, WithHeadComment(fmt.Sprintf(CommentTraitParameters, traitName)))
 		}
+		g.renderer.RenderParameters(traitBuilder, result.jsonSchema, result.defaultedObj, paramOpts...)
 
 		sequenceNode.Content = append(sequenceNode.Content, itemMappingNode)
 	}
@@ -504,11 +496,7 @@ func (g *Generator) generateWorkflow(b *YAMLBuilder) error {
 			}
 
 			// Add parameters if workflow has schema
-			if result.jsonSchema != nil && len(result.jsonSchema.Properties) > 0 {
-				b.InMapping("parameters", func(b *YAMLBuilder) {
-					g.renderer.RenderFields(b, result.jsonSchema, result.defaultedObj, 0)
-				})
-			}
+			g.renderer.RenderParameters(b, result.jsonSchema, result.defaultedObj)
 		}
 	}, sectionOpts...)
 	return workflowErr

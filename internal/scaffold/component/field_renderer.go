@@ -23,6 +23,9 @@ const (
 	typeArray   = "array"
 )
 
+// parametersField is the name of the field that holds the parameters of a type, trait or workflow.
+const parametersField = "parameters"
+
 // exampleValue is a placeholder value for string fields.
 const exampleValue = "example"
 
@@ -34,6 +37,7 @@ const exampleValue = "example"
 //   - Arrays: []T, []CustomType, []map<T>, []map<CustomType>
 //   - Maps: map<T>, map<CustomType>, map<[]T>, map<[]CustomType>
 //   - Objects: inline nested objects and custom type references
+//   - oneOf: the first option as the value, with every option listed in the comment
 //
 // Options:
 //   - includeFieldDescriptions: adds schema descriptions and enum alternatives as comments
@@ -55,6 +59,30 @@ func NewFieldRenderer(includeFieldDescriptions, includeAllFields, includeStructu
 	// Initialize dispatcher with strategies
 	renderer.dispatcher = NewStrategyDispatcher(renderer)
 	return renderer
+}
+
+// RenderParameters generates the "parameters" field from its schema and defaulted object,
+// or nothing if the schema has no parameters.
+func (r *FieldRenderer) RenderParameters(b *YAMLBuilder, schema *extv1.JSONSchemaProps, defaultedObj map[string]any, opts ...FieldOption) {
+	if schema == nil {
+		return
+	}
+	if len(schema.OneOf) > 0 {
+		ctx := &FieldContext{Name: parametersField, Schema: schema, IsRequired: true, Renderer: r}
+		if len(defaultedObj) > 0 {
+			ctx.Value = defaultedObj
+		}
+		if oneOf := NewOneOfFieldStrategy(); oneOf.CanHandle(ctx) {
+			oneOf.renderValue(b, ctx, opts)
+			return
+		}
+		opts = append(opts, WithLineComment(ctx.BuildFieldComment()))
+	}
+	if len(schema.Properties) > 0 {
+		b.InMapping(parametersField, func(b *YAMLBuilder) {
+			r.RenderFields(b, schema, defaultedObj, 0)
+		}, opts...)
+	}
 }
 
 // RenderFields generates fields from schema and defaulted object.

@@ -549,7 +549,7 @@ func TestObjectFieldStrategy_RenderCommentedComplexArray_ObjectItems(t *testing.
 		map[string]any{"name": "second"},
 	}
 
-	strategy.renderCommentedComplexArray(b, "servers", values, "Server list")
+	strategy.renderCommentedComplexArray(b, "servers", nil, values, "Server list")
 	// Keys within each object item are sorted alphabetically by sortedKeys().
 	// The comment is passed as LineComment on the keyNode but is not rendered
 	// by the custom encoder (it only renders value LineComments).
@@ -567,7 +567,7 @@ func TestObjectFieldStrategy_RenderCommentedComplexArray_ScalarFallback(t *testi
 	strategy := NewObjectFieldStrategy(renderer)
 	b := NewYAMLBuilder()
 
-	strategy.renderCommentedComplexArray(b, "items", []any{"scalar-value", 42}, "")
+	strategy.renderCommentedComplexArray(b, "items", nil, []any{"scalar-value", 42}, "")
 	want := dedent(`
 		# items:
 		  # - scalar-value
