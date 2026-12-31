@@ -5,6 +5,7 @@ package clusterdataplane
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -121,6 +122,7 @@ func TestDeleteCmd_FactoryError(t *testing.T) {
 func TestDeleteCmd_Success(t *testing.T) {
 	mc := mocks.NewMockInterface(t)
 	mc.EXPECT().DeleteClusterDataPlane(mock.Anything, "default").Return(nil)
+	mc.EXPECT().GetClusterDataPlane(mock.Anything, "default").Return(nil, &client.APIError{StatusCode: http.StatusNotFound})
 
 	cmd := newDeleteCmd(mockFactory(mc))
 	out := testutil.CaptureStdout(t, func() {

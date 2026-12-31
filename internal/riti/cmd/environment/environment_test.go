@@ -5,6 +5,7 @@ package environment
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openriti-platform/openriti/internal/openriti-api/api/gen"
+	"github.com/openriti-platform/openriti/internal/riti/resources/client"
 	"github.com/openriti-platform/openriti/internal/riti/resources/client/mocks"
 	"github.com/openriti-platform/openriti/internal/riti/testutil"
 )
@@ -202,10 +204,40 @@ func TestDelete_APIError(t *testing.T) {
 func TestDelete_Success(t *testing.T) {
 	mc := mocks.NewMockInterface(t)
 	mc.EXPECT().DeleteEnvironment(mock.Anything, "my-org", "prod").Return(nil)
+	mc.EXPECT().GetEnvironment(mock.Anything, "my-org", "prod").Return(nil, &client.APIError{StatusCode: http.StatusNotFound})
 
 	e := New(mc)
 	out := testutil.CaptureStdout(t, func() {
 		require.NoError(t, e.Delete(DeleteParams{Namespace: "my-org", EnvironmentName: "prod"}))
 	})
 	assert.Contains(t, out, "Environment 'prod' deleted")
+}
+
+func TestDelete_Blocked(t *testing.T) {
+	now := time.Now()
+	message := "Deletion blocked: still in use"
+	mc := mocks.NewMockInterface(t)
+	mc.EXPECT().DeleteEnvironment(mock.Anything, "my-org", "prod").Return(nil)
+	mc.EXPECT().GetEnvironment(mock.Anything, "my-org", "prod").Return(&gen.Environment{
+		Metadata: gen.ObjectMeta{Name: "prod", DeletionTimestamp: &now},
+		Status: &gen.EnvironmentStatus{Conditions: &[]gen.Condition{
+			{Type: "Ready", Status: "False", Reason: "DeletionBlocked", Message: &message},
+		}},
+	}, nil)
+
+	e := New(mc)
+	out := testutil.CaptureStdout(t, func() {
+		require.NoError(t, e.Delete(DeleteParams{Namespace: "my-org", EnvironmentName: "prod"}))
+	})
+	assert.Equal(t, "Environment 'prod' deletion requested; waiting: still in use\n", out)
+}
+
+func TestPrint_Terminating(t *testing.T) {
+	now := time.Now()
+	out := testutil.CaptureStdout(t, func() {
+		require.NoError(t, printList([]gen.Environment{
+			{Metadata: gen.ObjectMeta{Name: "prod", CreationTimestamp: &now, DeletionTimestamp: &now}},
+		}))
+	})
+	assert.Contains(t, out, "(terminating)")
 }

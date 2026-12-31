@@ -93,7 +93,16 @@ func (d *DataPlane) Delete(params DeleteParams) error {
 		return err
 	}
 
-	fmt.Printf("DataPlane '%s' deleted\n", params.DataPlaneName)
+	utils.PrintDeletionResult(ctx, "DataPlane", params.DataPlaneName, func(ctx context.Context) (gen.ObjectMeta, *[]gen.Condition, error) {
+		result, err := d.client.GetDataPlane(ctx, params.Namespace, params.DataPlaneName)
+		if err != nil {
+			return gen.ObjectMeta{}, nil, err
+		}
+		if result.Status == nil {
+			return result.Metadata, nil, nil
+		}
+		return result.Metadata, result.Status.Conditions, nil
+	})
 	return nil
 }
 
@@ -107,13 +116,9 @@ func printList(items []gen.DataPlane) error {
 	fmt.Fprintln(w, "NAME\tAGE")
 
 	for _, dp := range items {
-		age := ""
-		if dp.Metadata.CreationTimestamp != nil {
-			age = utils.FormatAge(*dp.Metadata.CreationTimestamp)
-		}
 		fmt.Fprintf(w, "%s\t%s\n",
 			dp.Metadata.Name,
-			age)
+			utils.FormatAgeOrTerminating(dp.Metadata))
 	}
 
 	return w.Flush()

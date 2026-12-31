@@ -93,7 +93,16 @@ func (e *Environment) Delete(params DeleteParams) error {
 		return err
 	}
 
-	fmt.Printf("Environment '%s' deleted\n", params.EnvironmentName)
+	utils.PrintDeletionResult(ctx, "Environment", params.EnvironmentName, func(ctx context.Context) (gen.ObjectMeta, *[]gen.Condition, error) {
+		result, err := e.client.GetEnvironment(ctx, params.Namespace, params.EnvironmentName)
+		if err != nil {
+			return gen.ObjectMeta{}, nil, err
+		}
+		if result.Status == nil {
+			return result.Metadata, nil, nil
+		}
+		return result.Metadata, result.Status.Conditions, nil
+	})
 	return nil
 }
 
@@ -115,15 +124,11 @@ func printList(items []gen.Environment) error {
 		if env.Spec != nil && env.Spec.IsProduction != nil && *env.Spec.IsProduction {
 			production = "true"
 		}
-		age := ""
-		if env.Metadata.CreationTimestamp != nil {
-			age = utils.FormatAge(*env.Metadata.CreationTimestamp)
-		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 			env.Metadata.Name,
 			dataPlane,
 			production,
-			age)
+			utils.FormatAgeOrTerminating(env.Metadata))
 	}
 
 	return w.Flush()

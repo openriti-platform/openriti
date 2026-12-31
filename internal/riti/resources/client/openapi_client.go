@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -15,6 +16,22 @@ import (
 	"github.com/openriti-platform/openriti/internal/riti/auth"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/config"
 )
+
+// APIError is an error response from the OpenRiti API.
+type APIError struct {
+	StatusCode int
+	message    string
+}
+
+func (e *APIError) Error() string {
+	return e.message
+}
+
+// IsNotFound reports whether err is a 404 response from the OpenRiti API.
+func IsNotFound(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
+}
 
 // apiError extracts a human-readable error message from a raw API response body.
 // The OpenRiti API returns structured ErrorResponse JSON on failures; this
@@ -30,12 +47,12 @@ func apiError(statusCode int, body []byte) error {
 				}
 			}
 		}
-		return fmt.Errorf("%s", msg)
+		return &APIError{StatusCode: statusCode, message: msg}
 	}
 	if len(body) > 0 {
-		return fmt.Errorf("unexpected response (HTTP %d): %s", statusCode, string(body))
+		return &APIError{StatusCode: statusCode, message: fmt.Sprintf("unexpected response (HTTP %d): %s", statusCode, string(body))}
 	}
-	return fmt.Errorf("unexpected response status: %d", statusCode)
+	return &APIError{StatusCode: statusCode, message: fmt.Sprintf("unexpected response status: %d", statusCode)}
 }
 
 // Client wraps the generated OpenAPI client with token refresh functionality
@@ -45,15 +62,21 @@ type Client struct {
 }
 
 func NewClient() (*Client, error) {
-	controlPlane, err := config.GetCurrentControlPlane()
+	// One snapshot, so the control plane and credential cannot come from different
+	// contexts if the active one changes underneath.
+	cfg, err := config.LoadStoredConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config: %w", err)
+	}
+	controlPlane, err := cfg.ActiveControlPlane()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get control plane: %w", err)
 	}
 
-	token := ""
-	credential, err := config.GetCurrentCredential()
+	token, credentialName := "", ""
+	credential, err := cfg.ActiveCredential()
 	if err == nil && credential != nil {
-		token = credential.Token
+		token, credentialName = credential.Token, credential.Name
 	}
 
 	httpClient := &http.Client{Timeout: 30 * time.Second}
@@ -65,7 +88,9 @@ func NewClient() (*Client, error) {
 			// Token refresh logic
 			currentToken := token
 			if currentToken != "" && auth.IsTokenExpired(currentToken) {
-				newToken, err := auth.RefreshToken()
+				// Refresh the credential this client started with. A context switch elsewhere
+				// must not send another context's token to this control plane.
+				newToken, err := auth.RefreshCredential(credentialName, controlPlane.URL)
 				if err != nil {
 					return fmt.Errorf("failed to refresh token: %w", err)
 				}
