@@ -62,15 +62,21 @@ type Client struct {
 }
 
 func NewClient() (*Client, error) {
-	controlPlane, err := config.GetCurrentControlPlane()
+	// One snapshot, so the control plane and credential cannot come from different
+	// contexts if the active one changes underneath.
+	cfg, err := config.LoadStoredConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config: %w", err)
+	}
+	controlPlane, err := cfg.ActiveControlPlane()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get control plane: %w", err)
 	}
 
-	token := ""
-	credential, err := config.GetCurrentCredential()
+	token, credentialName := "", ""
+	credential, err := cfg.ActiveCredential()
 	if err == nil && credential != nil {
-		token = credential.Token
+		token, credentialName = credential.Token, credential.Name
 	}
 
 	httpClient := &http.Client{Timeout: 30 * time.Second}
@@ -82,7 +88,9 @@ func NewClient() (*Client, error) {
 			// Token refresh logic
 			currentToken := token
 			if currentToken != "" && auth.IsTokenExpired(currentToken) {
-				newToken, err := auth.RefreshToken()
+				// Refresh the credential this client started with. A context switch elsewhere
+				// must not send another context's token to this control plane.
+				newToken, err := auth.RefreshCredential(credentialName, controlPlane.URL)
 				if err != nil {
 					return fmt.Errorf("failed to refresh token: %w", err)
 				}
