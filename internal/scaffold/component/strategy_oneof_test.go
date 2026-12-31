@@ -282,7 +282,7 @@ func TestRenderParameters_OneOf(t *testing.T) {
 		},
 		"objects in both options": {
 			schema: `{type: object, properties: {a: {type: object, properties: {x: {type: string}}}, b: {type: object, properties: {x: {type: string}}}}, oneOf: [{required: [a]}, {required: [b]}]}`,
-			want:   "parameters: # one of: {a}, {b}\n  a:\n    x: example\n",
+			want:   "parameters: # one of: {a}, {b}\n  a: {}\n",
 		},
 		"no option needs a field": {
 			schema: `{type: object, properties: {a: {type: object, properties: {x: {type: string}}}, b: {type: string}}, oneOf: [{required: [b]}, {not: {required: [b]}}]}`,
@@ -343,6 +343,19 @@ func TestRenderParameters_OneOf(t *testing.T) {
 		"spaces in an allowed value": {
 			schema: `{type: object, required: [c], properties: {c: {oneOf: [{type: string, enum: ["a  b"]}, {type: integer}]}}}`,
 			want:   "parameters:\n  c: a  b # one of: \"a  b\", integer\n",
+		},
+		"optional field in an option, not asked for": {
+			schema: `{type: object, required: [c], properties: {c: {oneOf: [{title: A, type: object, required: [name], properties: {name: {type: string}, enabled: {type: boolean}}}, {type: integer}]}}}`,
+			want:   "parameters:\n  c: # one of: A {enabled, name}, integer\n    name: example\n",
+		},
+		"optional field in an option": {
+			schema:    `{type: object, required: [c], properties: {c: {oneOf: [{title: A, type: object, required: [name], properties: {name: {type: string}, enabled: {type: boolean}}}, {type: integer}]}}}`,
+			allFields: true,
+			want:      "parameters:\n  c: # one of: A {enabled, name}, integer\n    enabled: false\n    name: example\n",
+		},
+		"optional field that an option cannot do without": {
+			schema: `{type: object, required: [c], properties: {c: {oneOf: [{type: object, minProperties: 1, properties: {a: {type: string}}}, {type: integer}]}}}`,
+			want:   "parameters:\n  c: # one of: {a}, integer\n    a: example\n",
 		},
 		"no parameters": {schema: `{type: object}`, want: ""},
 	}

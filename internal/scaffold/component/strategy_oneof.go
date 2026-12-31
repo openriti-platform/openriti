@@ -38,7 +38,7 @@ func (s *OneOfFieldStrategy) CanHandle(ctx *FieldContext) bool {
 	return ctx.IsObjectField() && len(ctx.Schema.OneOf) > 0 &&
 		ctx.DetermineRenderMode() == RenderActive &&
 		!isAccepted(withoutCommentedFields(ctx.GetValueAsMap(), ctx.Schema), ctx.Schema) &&
-		isAccepted(generateExampleValueForOneOf(ctx.Schema), ctx.Schema)
+		isAccepted(generateExampleValueForOneOf(ctx.Schema, false), ctx.Schema)
 }
 
 // usesOneOf checks if a value of the schema, or the items or values in it, comes from
@@ -85,11 +85,17 @@ func (s *OneOfFieldStrategy) Render(b *YAMLBuilder, ctx *FieldContext) {
 // renderValue generates YAML for the value of a oneOf field, with its options as a comment.
 func (s *OneOfFieldStrategy) renderValue(b *YAMLBuilder, ctx *FieldContext, opts []FieldOption) {
 	opts = append(opts, WithLineComment(ctx.BuildFieldComment()))
-	value := valueOrExample(ctx.Value, ctx.Schema)
-	if len(ctx.Schema.Properties) > 0 && !isAccepted(value, ctx.Schema) {
-		value = generateExampleValueForOption(ctx.Schema)
-	}
 	commented := ctx.DetermineRenderMode() == RenderCommented
+	value := ctx.Value
+	if value == nil || (len(ctx.Schema.Properties) > 0 && !isAccepted(value, ctx.Schema)) {
+		value = generateExampleValueForOption(ctx.Schema)
+		if !commented && !ctx.Renderer.includeAllFields {
+			// Do not set fields that were not asked for, unless the options need them.
+			if short := generateExampleValue(ctx.Schema, true); isAccepted(short, ctx.Schema) {
+				value = short
+			}
+		}
+	}
 	valueNode := b.addValueField(ctx.Name, value, commented, opts...)
 
 	object, ok := value.(map[string]any)
@@ -298,6 +304,12 @@ func describeShape(schema *extv1.JSONSchemaProps) string {
 // defaults and allowed values in it. Options often leave out the type, as the schema
 // around them or their properties imply it.
 func generateExampleValueForOption(option *extv1.JSONSchemaProps) any {
+	return generateExampleValue(option, false)
+}
+
+// generateExampleValue is generateExampleValueForOption, which can also leave out optional
+// fields.
+func generateExampleValue(option *extv1.JSONSchemaProps, skipOptional bool) any {
 	for _, raw := range append(defaultOf(option), option.Enum...) {
 		var value any
 		if err := utiljson.Unmarshal(raw.Raw, &value); err == nil && (len(option.OneOf) == 0 || isAccepted(value, option)) {
@@ -305,7 +317,7 @@ func generateExampleValueForOption(option *extv1.JSONSchemaProps) any {
 		}
 	}
 	if len(option.OneOf) > 0 {
-		return generateExampleValueForOneOf(option)
+		return generateExampleValueForOneOf(option, skipOptional)
 	}
 	if len(option.Properties)+len(option.Required) > 0 && (option.Type == "" || option.Type == typeObject) {
 		value := make(map[string]any, len(option.Properties))
@@ -313,15 +325,18 @@ func generateExampleValueForOption(option *extv1.JSONSchemaProps) any {
 			value[name] = exampleValue
 		}
 		for name, prop := range option.Properties {
-			value[name] = generateExampleValueForOption(&prop)
+			if skipOptional && !slices.Contains(option.Required, name) {
+				continue
+			}
+			value[name] = generateExampleValue(&prop, skipOptional)
 		}
 		return value
 	}
 	if items := itemsOf(option); items != nil && (option.Type == "" || option.Type == typeArray) {
-		return []any{generateExampleValueForOption(items)}
+		return []any{generateExampleValue(items, skipOptional)}
 	}
 	if values := valuesOf(option); values != nil && (option.Type == "" || option.Type == typeObject) {
-		return map[string]any{"key1": generateExampleValueForOption(values)}
+		return map[string]any{"key1": generateExampleValue(values, skipOptional)}
 	}
 	return generateExampleValueForPlainType(option)
 }
@@ -329,7 +344,8 @@ func generateExampleValueForOption(option *extv1.JSONSchemaProps) any {
 // generateExampleValueForOneOf creates an example of the first option that has one the
 // schema accepts. An example of an option can match a second one too, which oneOf does
 // not allow; another of its allowed values, or leaving out its optional fields, may help.
-func generateExampleValueForOneOf(schema *extv1.JSONSchemaProps) any {
+// With skipOptional the example without optional fields comes first.
+func generateExampleValueForOneOf(schema *extv1.JSONSchemaProps, skipOptional bool) any {
 	var first any
 	for i := range schema.OneOf {
 		option := schema.OneOf[i]
@@ -348,6 +364,11 @@ func generateExampleValueForOneOf(schema *extv1.JSONSchemaProps) any {
 		option.Properties = fields
 		option.Required = slices.Concat(schema.Required, option.Required)
 
+		if skipOptional {
+			if value := generateExampleValue(&option, true); isAccepted(value, schema) {
+				return value
+			}
+		}
 		value := generateExampleValueForOption(&option)
 		if i == 0 {
 			first = value
