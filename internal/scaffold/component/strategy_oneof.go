@@ -342,7 +342,7 @@ func generateExampleValueForOneOf(schema *extv1.JSONSchemaProps) any {
 		if option.AdditionalProperties == nil {
 			option.AdditionalProperties = schema.AdditionalProperties
 		}
-		fields := make(map[string]extv1.JSONSchemaProps, len(schema.Properties)+len(option.Properties))
+		fields := make(map[string]extv1.JSONSchemaProps)
 		maps.Copy(fields, schema.Properties)
 		maps.Copy(fields, option.Properties)
 		option.Properties = fields
