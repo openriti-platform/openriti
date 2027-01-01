@@ -67,7 +67,7 @@ func BuildComponentContext(input *ComponentContextInput) (*ComponentContext, err
 
 	ctx.DataPlane = extractDataPlaneData(input.DataPlane)
 	ctx.Environment = extractEnvironmentData(input.Environment, input.DataPlane, input.DefaultNotificationChannel)
-	ctx.Gateway = ctx.Environment.Gateway
+	ctx.Gateway = topLevelGateway(ctx.Environment.Gateway)
 
 	ctx.Metadata.ComponentLineName = releaseline.ComponentLineName(ctx.Metadata.ComponentName, ctx.Metadata.ReleaseLineName)
 	prefix := ctx.Metadata.ComponentLineName + "-" + input.Metadata.EnvironmentName
@@ -261,6 +261,16 @@ func extractEnvironmentData(env *v1alpha1.Environment, dp *v1alpha1.DataPlane, d
 		Gateway:                    mergeGatewayData(&env.Spec.Gateway, &dp.Spec.Gateway),
 		DefaultNotificationChannel: defaultNotificationChannel,
 	}
+}
+
+// topLevelGateway returns the value of the top-level "gateway" variable. CEL only declares the keys
+// present in the context, so a nil gateway would make has(gateway.ingress) a compile error instead of
+// false. environment.gateway and dataplane.gateway stay nil, so has() on them keeps working.
+func topLevelGateway(gateway *GatewayData) *GatewayData {
+	if gateway == nil {
+		return &GatewayData{}
+	}
+	return gateway
 }
 
 // mergeGatewayData merges environment-level and dataplane-level gateway specs.

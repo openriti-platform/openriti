@@ -277,7 +277,8 @@ gateway:
       namespace: "openriti-data-plane"       # ${gateway.ingress.internal.namespace}
 ```
 
-**Optional:** The `gateway` field is optional. Use `has()` to guard conditional logic.
+**Optional:** `gateway` is always defined, but it is empty when neither the Environment nor the DataPlane configures a
+gateway. Guard its fields with `has()`, for example `has(gateway.ingress)`.
 
 ### environment
 
