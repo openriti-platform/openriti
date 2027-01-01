@@ -3349,3 +3349,82 @@ func TestRender_ComponentTypePreRenderValidationsAliasHonored(t *testing.T) {
 		t.Fatalf("expected pre-render validation failure, got %v", err)
 	}
 }
+
+// TestRender_ServiceTypeWithoutGateway renders the shipped deployment/service type on an
+// Environment and DataPlane that both leave spec.gateway empty. Its validations read
+// has(gateway.ingress), so they only work when "gateway" is declared.
+func TestRender_ServiceTypeWithoutGateway(t *testing.T) {
+	serviceTypeYAML := loadTestDataFile(t, "../../../../samples/getting-started/component-types/service.yaml")
+
+	tests := []struct {
+		name       string
+		visibility v1alpha1.EndpointVisibility
+		wantErr    string
+	}{
+		{
+			name:       "external endpoint fails with the message of the type",
+			visibility: v1alpha1.EndpointVisibilityExternal,
+			wantErr:    "Endpoints with 'external' visibility require gateway.ingress.external to be configured",
+		},
+		{
+			name:       "internal endpoint fails with the message of the type",
+			visibility: v1alpha1.EndpointVisibilityInternal,
+			wantErr:    "Endpoints with 'internal' visibility require gateway.ingress.internal to be configured",
+		},
+		{
+			name:       "project endpoint renders",
+			visibility: v1alpha1.EndpointVisibilityProject,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var componentType v1alpha1.ComponentType
+			if err := yaml.Unmarshal([]byte(serviceTypeYAML), &componentType); err != nil {
+				t.Fatalf("Failed to parse componentType: %v", err)
+			}
+			workload := &v1alpha1.Workload{}
+			workload.Spec.Container.Image = "nginx"
+			workload.Spec.Endpoints = map[string]v1alpha1.WorkloadEndpoint{
+				"api": {
+					Type:       v1alpha1.EndpointProtocolHTTP,
+					Port:       8080,
+					Visibility: []v1alpha1.EndpointVisibility{tt.visibility},
+				},
+			}
+
+			_, err := NewPipeline().Render(t.Context(), &RenderInput{
+				ComponentType: &componentType,
+				Component:     &v1alpha1.Component{},
+				Workload:      workload,
+				Environment:   &v1alpha1.Environment{},
+				DataPlane:     &v1alpha1.DataPlane{},
+				Metadata:      postRenderTestMetadata(),
+			})
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("expected render to pass, got %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
+			}
+			if strings.Contains(err.Error(), "undeclared reference") {
+				t.Fatalf("expected no CEL compile error, got %v", err)
+			}
+		})
+	}
+}
+
+// TestRender_TraitValidationWithoutGateway covers the trait context, which is built
+// separately from the component context.
+func TestRender_TraitValidationWithoutGateway(t *testing.T) {
+	_, err := renderWithTraitPreRenderValidation(t, "${has(gateway.ingress)}", "needs a gateway")
+	if err == nil || !strings.Contains(err.Error(), "needs a gateway") {
+		t.Fatalf("expected the trait's own message, got %v", err)
+	}
+	if strings.Contains(err.Error(), "undeclared reference") {
+		t.Fatalf("expected no CEL compile error, got %v", err)
+	}
+}
