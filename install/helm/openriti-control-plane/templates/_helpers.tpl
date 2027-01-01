@@ -342,6 +342,9 @@ Validate that placeholder .invalid hostnames have been replaced with real domain
 {{- if and .Values.security.enabled (contains ".invalid" .Values.security.oidc.issuer) -}}
   {{- $errors = append $errors "security.oidc.issuer contains placeholder domain (.invalid)" -}}
 {{- end -}}
+{{- if and .Values.backstage.enabled .Values.security.enabled .Values.backstage.auth.mcpIdpLogin.enabled (contains ".invalid" .Values.security.oidc.userinfoUrl) -}}
+  {{- $errors = append $errors "security.oidc.userinfoUrl contains placeholder domain (.invalid), required by backstage.auth.mcpIdpLogin" -}}
+{{- end -}}
 {{- if and .Values.backstage.enabled (not .Values.backstage.secretName) -}}
   {{- $errors = append $errors "backstage.secretName is required when backstage is enabled" -}}
 {{- end -}}

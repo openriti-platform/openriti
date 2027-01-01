@@ -75,14 +75,19 @@ func authProviders(appConfig map[string]any) map[string]any {
 	return providers
 }
 
-// TestBackstage_MCPIdPLoginByDefault pins that a secured install configures the
+// mcpIdPLoginOn turns the login on with a real userinfo endpoint.
+var mcpIdPLoginOn = []string{
+	"--set", "backstage.auth.mcpIdpLogin.enabled=true",
+	"--set", "security.oidc.userinfoUrl=https://idp.example.com/oauth2/userinfo",
+}
+
+// TestBackstage_MCPIdPLoginOn pins that turning the login on configures the
 // openriti-token provider from security.oidc, so MCP clients can call the
 // portal MCP actions with the IdP token.
-func TestBackstage_MCPIdPLoginByDefault(t *testing.T) {
-	appConfig, env := renderBackstagePortalConfig(t,
+func TestBackstage_MCPIdPLoginOn(t *testing.T) {
+	appConfig, env := renderBackstagePortalConfig(t, append([]string{
 		"--set", "security.oidc.jwksUrl=https://idp.example.com/oauth2/jwks",
-		"--set", "security.oidc.userinfoUrl=https://idp.example.com/oauth2/userinfo",
-	)
+	}, mcpIdPLoginOn...)...)
 
 	want := map[string]any{
 		"issuer":      "${OPENRITI_TOKEN_ISSUER}",
@@ -106,11 +111,11 @@ func TestBackstage_MCPIdPLoginByDefault(t *testing.T) {
 }
 
 // TestBackstage_MCPIdPLoginOff pins that the provider and its env vars are left
-// out when the flag or security is off.
+// out by default, so an upgrade needs no new values, and when security is off.
 func TestBackstage_MCPIdPLoginOff(t *testing.T) {
 	cases := map[string][]string{
-		"flag off":     {"--set", "backstage.auth.mcpIdpLogin.enabled=false"},
-		"security off": {"--set", "security.enabled=false"},
+		"default":      nil,
+		"security off": {"--set", "backstage.auth.mcpIdpLogin.enabled=true", "--set", "security.enabled=false"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -131,10 +136,10 @@ func TestBackstage_MCPIdPLoginOff(t *testing.T) {
 // GitHub OAuth provider share one auth.providers map, and that audiences are
 // passed through.
 func TestBackstage_MCPIdPLoginWithGitHubOAuth(t *testing.T) {
-	appConfig, _ := renderBackstagePortalConfig(t,
+	appConfig, _ := renderBackstagePortalConfig(t, append([]string{
 		"--set", "backstage.externalCI.githubActions.oauth.clientId=github-client",
 		"--set", "backstage.auth.mcpIdpLogin.audiences={portal-mcp}",
-	)
+	}, mcpIdPLoginOn...)...)
 
 	providers := authProviders(appConfig)
 	if _, ok := providers["github"]; !ok {
@@ -143,5 +148,23 @@ func TestBackstage_MCPIdPLoginWithGitHubOAuth(t *testing.T) {
 	token, _ := providers["openriti-token"].(map[string]any)
 	if diff := cmp.Diff([]any{"portal-mcp"}, token["audiences"]); diff != "" {
 		t.Errorf("audiences mismatch (-want +got):\n%s", diff)
+	}
+}
+
+// TestBackstage_MCPIdPLoginPlaceholderUserinfo pins that turning the login on
+// without a real userinfo endpoint fails the render, unless the portal is off.
+func TestBackstage_MCPIdPLoginPlaceholderUserinfo(t *testing.T) {
+	args := append([]string{"--set", "backstage.auth.mcpIdpLogin.enabled=true"}, backstageGuardOverrides...)
+
+	_, err := tryRenderControlPlane(t, args...)
+	if err == nil {
+		t.Fatal("expected the render to fail on the placeholder userinfoUrl")
+	}
+	if !strings.Contains(err.Error(), "security.oidc.userinfoUrl contains placeholder domain") {
+		t.Errorf("unexpected error: %v", err)
+	}
+
+	if _, err := tryRenderControlPlane(t, append(args, "--set", "backstage.enabled=false")...); err != nil {
+		t.Errorf("the check must not apply when the portal is off: %v", err)
 	}
 }

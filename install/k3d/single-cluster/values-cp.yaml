@@ -20,6 +20,10 @@ backstage:
       enabled: true
   secretName: backstage-secrets
   baseUrl: "http://openriti.localhost:8080"
+  auth:
+    # MCP clients sign in to the portal MCP actions through ThunderID.
+    mcpIdpLogin:
+      enabled: true
   http:
     hostnames:
     - openriti.localhost

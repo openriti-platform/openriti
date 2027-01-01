@@ -3555,10 +3555,10 @@ backstage:
     mcpIdpLogin:
       # @schema
       # type: boolean
-      # description: Accept IdP access tokens on the portal MCP actions
-      # default: true
+      # description: Accept IdP access tokens on the portal MCP actions. Needs security.oidc.userinfoUrl.
+      # default: false
       # @schema
-      enabled: true
+      enabled: false
       # @schema
       # type: array
       # description: Token audiences to accept. Empty accepts any audience from the issuer.

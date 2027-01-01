@@ -46,8 +46,8 @@
                   "type": "array"
                 },
                 "enabled": {
-                  "default": true,
-                  "description": "Accept IdP access tokens on the portal MCP actions",
+                  "default": false,
+                  "description": "Accept IdP access tokens on the portal MCP actions. Needs security.oidc.userinfoUrl.",
                   "title": "enabled",
                   "type": "boolean"
                 }
