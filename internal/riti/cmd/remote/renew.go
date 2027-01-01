@@ -26,6 +26,9 @@ const (
 	// Bound on one sleep, so a wait is re-measured against the wall clock rather than
 	// served out by a monotonic timer that stops while the host is suspended.
 	maxWaitTick = 30 * time.Second
+	// How far past a final expiry to renew: the control plane refuses a session only once
+	// it is over its bound.
+	finalExpiryGrace = time.Second
 )
 
 // remoteUnit is one resolved workload within a session: the request that resolved it,
@@ -40,6 +43,11 @@ type remoteUnit struct {
 	capability string
 	expiry     time.Time
 	renewAfter time.Duration
+	// final is set while the last renewal left the expiry where it was, as at the control
+	// plane's session bound.
+	final bool
+	// lastTryFor is the expiry that already had its one retry below minInterval.
+	lastTryFor time.Time
 	// tunnels and agents are keyed by agent ID (the provider's data-plane namespace).
 	tunnels map[string]tunnel
 	agents  map[string]remoteconnect.AgentEndpoint
@@ -139,7 +147,9 @@ func (u *remoteUnit) installTunnel(agentID string, tn tunnel) {
 // absorbTiming records the expiry and cadence of the capability in resp. The caller must
 // hold the write lock, except during construction.
 func (u *remoteUnit) absorbTiming(resp *remoteconnect.ResolveResponse) {
-	if exp, ok := remoteconnect.CapabilityExpiry(resp.Capability); ok {
+	exp, ok := remoteconnect.CapabilityExpiry(resp.Capability)
+	u.final = ok && exp.Equal(u.expiry)
+	if ok {
 		u.expiry = exp
 	}
 	if resp.RenewAfterSeconds > 0 {
@@ -391,10 +401,21 @@ func (u *remoteUnit) needsRenewal() bool {
 // nextInterval is how long to wait before the next renewal attempt.
 func (u *remoteUnit) nextInterval() time.Duration {
 	u.mu.RLock()
-	after, expiry := u.renewAfter, u.expiry
+	after, expiry, final := u.renewAfter, u.expiry, u.final
 	u.mu.RUnlock()
 
-	remaining := time.Until(expiry)
+	remaining := expiry.Sub(u.wallClock())
+	if final {
+		// Renewing sooner cannot extend a final capability. The server's cadence still
+		// holds while it fits, because a renewal also keeps an idle session's agent from
+		// being reaped.
+		switch {
+		case remaining <= 0:
+			return u.minInterval
+		case after <= 0 || max(after, u.minInterval) >= remaining:
+			return remaining + finalExpiryGrace
+		}
+	}
 	if after <= 0 {
 		// The server said nothing: wait out a fraction of the remaining life.
 		if remaining <= 0 {
@@ -485,11 +506,23 @@ func (u *remoteUnit) retryInterval(failures int) time.Duration {
 	if wait < u.minInterval {
 		wait = u.minInterval
 	}
-	// A retry has to land before new connections start failing.
-	if remaining := time.Until(u.expiresAt()); remaining > 0 && wait >= remaining {
-		wait = remaining / fallbackRenewFraction
+
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	remaining := u.expiry.Sub(u.wallClock())
+	if remaining <= 0 || wait < remaining {
+		return wait
 	}
-	return wait
+	// A retry has to land before new connections start failing. Only one per expiry may
+	// undercut the floor, or the retries would close in on it in ever smaller steps.
+	if remaining > u.minInterval {
+		return max(remaining/fallbackRenewFraction, u.minInterval)
+	}
+	if u.lastTryFor.Equal(u.expiry) {
+		return wait
+	}
+	u.lastTryFor = u.expiry
+	return remaining / fallbackRenewFraction
 }
 
 // renewalDeadlineNote says what the developer loses, and when, if the retries keep
@@ -499,7 +532,7 @@ func (u *remoteUnit) renewalDeadlineNote(retryIn time.Duration) string {
 	if expiry.IsZero() {
 		return fmt.Sprintf("    retrying in %s", retryIn.Truncate(time.Second))
 	}
-	if remaining := time.Until(expiry); remaining > 0 {
+	if remaining := expiry.Sub(u.wallClock()); remaining > 0 {
 		return fmt.Sprintf("    retrying in %s; new connections stop working at %s (in %s)",
 			retryIn.Truncate(time.Second), expiry.Local().Format(time.Kitchen), remaining.Truncate(time.Second))
 	}
