@@ -13,6 +13,10 @@ openritiApi:
 backstage:
   enabled: false
   baseUrl: "http://openriti.e2e-cp.local:28080"
+  auth:
+    # MCP clients sign in to the portal MCP actions through ThunderID.
+    mcpIdpLogin:
+      enabled: true
   http:
     hostnames:
       - openriti.e2e-cp.local
@@ -27,6 +31,7 @@ security:
     jwksUrl: "http://thunder.e2e-cp.local:28080/oauth2/jwks"
     authorizationUrl: "http://thunder.e2e-cp.local:28080/oauth2/authorize"
     tokenUrl: "http://thunder.e2e-cp.local:28080/oauth2/token"
+    userinfoUrl: "http://thunder.e2e-cp.local:28080/oauth2/userinfo"
 
 gateway:
   httpPort: 8080
