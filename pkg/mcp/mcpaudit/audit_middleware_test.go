@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package mcpaudit
@@ -13,9 +13,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	coreconfig "github.com/openchoreo/openchoreo/internal/config"
-	"github.com/openchoreo/openchoreo/internal/server/middleware/audit"
-	"github.com/openchoreo/openchoreo/pkg/mcp/tools"
+	coreconfig "github.com/openriti-platform/openriti/internal/config"
+	"github.com/openriti-platform/openriti/internal/server/middleware/audit"
+	"github.com/openriti-platform/openriti/pkg/mcp/tools"
 )
 
 // recordingSink is a test double that records every Event it receives.
@@ -283,8 +283,8 @@ func TestNewMiddleware_RecordsMCPClient(t *testing.T) {
 		},
 		{
 			name: "name only",
-			meta: mcp.Meta{mcp.MetaKeyClientInfo: map[string]any{"name": "occ"}},
-			want: map[string]any{audit.MetadataKeyMCPClient: map[string]any{"name": "occ"}},
+			meta: mcp.Meta{mcp.MetaKeyClientInfo: map[string]any{"name": "riti"}},
+			want: map[string]any{audit.MetadataKeyMCPClient: map[string]any{"name": "riti"}},
 		},
 		{name: "no clientInfo", meta: nil, want: nil},
 	}

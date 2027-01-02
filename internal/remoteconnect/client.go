@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteconnect
@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/yamux"
 )
 
-// TunnelClient is the occ-side endpoint of a remote-connect tunnel: it performs the
+// TunnelClient is the riti-side endpoint of a remote-connect tunnel: it performs the
 // capability handshake over a single connection to a project+env remote-agent and
 // multiplexes one stream per accepted local connection with yamux.
 type TunnelClient struct {
@@ -71,7 +71,7 @@ func newTunnelClient(ctx context.Context, conn net.Conn, capability func() strin
 	}
 
 	ycfg := yamux.DefaultConfig()
-	ycfg.LogOutput = io.Discard // quiet yamux; occ surfaces its own errors
+	ycfg.LogOutput = io.Discard // quiet yamux; riti surfaces its own errors
 	session, err := yamux.Client(conn, ycfg)
 	if err != nil {
 		return nil, fmt.Errorf("remoteconnect: yamux client: %w", err)
@@ -81,7 +81,7 @@ func newTunnelClient(ctx context.Context, conn net.Conn, capability func() strin
 
 // DialTunnel dials the remote-agent endpoint over TLS and constructs a TunnelClient.
 // The agent presents its own self-signed certificate rather than one from a gateway
-// CA, so occ pins caBundle and verifies against serverName (a fixed SAN baked into
+// CA, so riti pins caBundle and verifies against serverName (a fixed SAN baked into
 // the cert, decoupled from the runtime L4 address, which is unknown at cert-generation
 // time). If caBundle is empty, the system roots and endpoint host are used.
 func DialTunnel(ctx context.Context, endpoint, caBundle, serverName string, capability func() string) (*TunnelClient, error) {
@@ -142,7 +142,7 @@ func (c *TunnelClient) OpenStreamWith(key, capability string) (net.Conn, error) 
 //
 // The value is returned to the caller and never logged, written to disk by this package,
 // or included in an error — an error mentioning the value would put secret material into
-// occ's terminal output.
+// riti's terminal output.
 func (c *TunnelClient) Fetch(key string) ([]byte, error) {
 	if !IsSecretGrantKey(key) {
 		return nil, fmt.Errorf("remoteconnect: %q is not a value-fetch key", key)

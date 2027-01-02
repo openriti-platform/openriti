@@ -1,0 +1,40 @@
+// Copyright 2026 The OpenRiti Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package resources
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestNewResourceBase_NoOptions(t *testing.T) {
+	base := NewResourceBase()
+	assert.NotNil(t, base)
+	assert.Empty(t, base.GetNamespace())
+}
+
+func TestNewResourceBase_WithNamespace(t *testing.T) {
+	base := NewResourceBase(WithResourceNamespace("my-ns"))
+	assert.Equal(t, "my-ns", base.GetNamespace())
+}
+
+func TestResourceBase_SetNamespace(t *testing.T) {
+	base := NewResourceBase(WithResourceNamespace("old-ns"))
+	assert.Equal(t, "old-ns", base.GetNamespace())
+	base.SetNamespace("new-ns")
+	assert.Equal(t, "new-ns", base.GetNamespace())
+}
+
+func TestResourceBase_SetNamespace_FromEmpty(t *testing.T) {
+	base := NewResourceBase()
+	assert.Empty(t, base.GetNamespace())
+	base.SetNamespace("my-ns")
+	assert.Equal(t, "my-ns", base.GetNamespace())
+}
+
+func TestWithResourceNamespace_EmptyString(t *testing.T) {
+	base := NewResourceBase(WithResourceNamespace(""))
+	assert.Empty(t, base.GetNamespace())
+}

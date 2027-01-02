@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package v1alpha1
@@ -16,7 +16,7 @@ import (
 // maps the environment to an existing namespace and writes nothing to it.
 // An empty projectRelease pin is seeded once by the Project controller with
 // the project's latest release; advancing the pin afterwards is manual
-// (e.g. via `occ project promote` or kubectl edit).
+// (e.g. via `riti project promote` or kubectl edit).
 // +kubebuilder:validation:XValidation:rule="(has(self.mode) && self.mode == 'Observe') == has(self.observe)",message="spec.observe is required when spec.mode is Observe, and not allowed otherwise"
 type ProjectReleaseBindingSpec struct {
 	// Owner identifies the project this ProjectReleaseBinding belongs to.
@@ -34,7 +34,7 @@ type ProjectReleaseBindingSpec struct {
 	// Leave unset to have the Project controller seed it once with the
 	// project's latest release; the binding stays pending until the pin is
 	// set. A set pin is never touched by controllers — advancing it is left
-	// to whoever drives promotion (occ, GitOps, manual kubectl edit).
+	// to whoever drives promotion (riti, GitOps, manual kubectl edit).
 	// +optional
 	ProjectRelease string `json:"projectRelease,omitempty"`
 

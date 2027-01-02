@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package service
@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/openchoreo/openchoreo/internal/observer/types"
-	"github.com/openchoreo/openchoreo/pkg/observability"
+	"github.com/openriti-platform/openriti/internal/observer/types"
+	"github.com/openriti-platform/openriti/pkg/observability"
 )
 
 // stubAuditLogsAdapter records the params it was called with and returns a
@@ -66,7 +66,7 @@ func TestAuditLogsService_QueryAuditLogs(t *testing.T) {
 				Type: "user", ID: "alice@example.com", Issuer: "https://idp.example.com",
 			},
 			Action: "create_project", Category: "management", Result: "success",
-			UserAgent: "occ/1.2.0", Surface: "rest", Producer: "openchoreo-api",
+			UserAgent: "riti/1.2.0", Surface: "rest", Producer: "openriti-api",
 			Resource:  &observability.AuditLogResource{Type: "project", Name: "payments"},
 			Collector: &observability.AuditLogCollectorInfo{ContainerName: "api-server"},
 		}},
@@ -87,7 +87,7 @@ func TestAuditLogsService_QueryAuditLogs(t *testing.T) {
 	require.Len(t, resp.Records, 1)
 	assert.Equal(t, "evt-1", resp.Records[0].EventID)
 	assert.Equal(t, "2026-08-14T16:45:00Z", resp.Records[0].EventTime)
-	assert.Equal(t, "occ/1.2.0", resp.Records[0].UserAgent)
+	assert.Equal(t, "riti/1.2.0", resp.Records[0].UserAgent)
 	assert.Equal(t, "rest", resp.Records[0].Surface)
 	require.NotNil(t, resp.Records[0].Collector)
 	assert.Equal(t, "api-server", resp.Records[0].Collector.ContainerName)

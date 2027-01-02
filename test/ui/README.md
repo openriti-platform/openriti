@@ -1,6 +1,6 @@
-# test/ui — OpenChoreo Backstage UI tests
+# test/ui — OpenRiti Backstage UI tests
 
-Playwright tests that drive the Backstage portal end-to-end in Chromium against a running OpenChoreo cluster — sign-in, catalog, component lifecycle, and role-based access, asserted through the real UI.
+Playwright tests that drive the Backstage portal end-to-end in Chromium against a running OpenRiti cluster — sign-in, catalog, component lifecycle, and role-based access, asserted through the real UI.
 
 ## Structure
 
@@ -26,7 +26,7 @@ make e2e.setup E2E_WITH_UI=true   # e2e cluster with Backstage enabled (or `make
 cd test/ui
 npm ci
 npx playwright install --with-deps chromium
-UI_BASE_URL=http://openchoreo.e2e-cp.local:28080 npm test
+UI_BASE_URL=http://openriti.e2e-cp.local:28080 npm test
 ```
 
 For a fresh install the test identities (PE, Dev, ABAC-restricted) are seeded automatically by ThunderID's bootstrap; on an already-installed cluster run `scripts/seed-idp-users.sh` (ThunderID is briefly down while it re-runs the setup Job). To watch a run, use `PWSLOWMO=1000 npx playwright test --headed`.
@@ -35,7 +35,7 @@ For a fresh install the test identities (PE, Dev, ABAC-restricted) are seeded au
 
 | Suite | What it covers |
 |---|---|
-| `auth/` | Thunder OIDC sign-in lands in the portal; `occ login` completes a PKCE round-trip driven through the browser consent form |
+| `auth/` | Thunder OIDC sign-in lands in the portal; `riti login` completes a PKCE round-trip driven through the browser consent form |
 | `catalog/` | A Component applied with kubectl appears in the Backstage catalog |
 | `lifecycle/` | Full UI-driven journey: create project + component → deploy → delete, verified against the cluster at each step |
 | `config/` | Component configuration edits through the UI: env vars, secret env vars, file mounts, and per-environment overrides, including form validation |
@@ -45,7 +45,7 @@ For a fresh install the test identities (PE, Dev, ABAC-restricted) are seeded au
 | `observability/` | Observability panels render their UI chrome: component Logs (`/runtime-logs`), component Metrics (`/metrics`), project Logs (`/logs`), and project Traces (`/traces`). Deploys the url-shortener sample (snip-postgres + snip-redis + snip-api-service with OTEL enabled) via kubectl, waits for Active, then asserts each panel mounts its filter controls. Self-skips when `ClusterObservabilityPlane` is absent — enable with `E2E_WITH_OBSERVABILITY=true`. |
 | `audit/` | Audit logging end to end: a project created and deleted in the portal publishes `create_project` / `delete_project` records attributed to the signed-in user, the Audit Logs page (`/audit-logs`) finds them through deep-linked filters, the record drawer shows the published record and drills into its values, and a developer without `auditlogs:view` gets the forbidden state. Self-skips when `ClusterObservabilityPlane` is absent — enable with `E2E_WITH_OBSERVABILITY=true`. |
 
-The `pkce-login` and `abac-ui` specs self-skip when their prerequisites are missing (host DNS entries for `occ`, the seeded ABAC identity), so the rest of the suite is unaffected. The `observability/` and `audit/` suites also self-skip when `ClusterObservabilityPlane "default"` is not present.
+The `pkce-login` and `abac-ui` specs self-skip when their prerequisites are missing (host DNS entries for `riti`, the seeded ABAC identity), so the rest of the suite is unaffected. The `observability/` and `audit/` suites also self-skip when `ClusterObservabilityPlane "default"` is not present.
 
 ## Test flow
 
@@ -53,13 +53,13 @@ Specs sign in through the real Thunder OIDC redirect (the shared helper in `fixt
 
 ### pkce-login host prerequisites
 
-The `auth/pkce-login` spec spawns `occ` as a host process, so the e2e hostnames must resolve via real DNS (Chromium's resolver rules don't apply):
+The `auth/pkce-login` spec spawns `riti` as a host process, so the e2e hostnames must resolve via real DNS (Chromium's resolver rules don't apply):
 
 ```sh
-sudo sh -c 'echo "127.0.0.1 openchoreo.e2e-cp.local api.e2e-cp.local thunder.e2e-cp.local observer.e2e-op.local" >> /etc/hosts'
+sudo sh -c 'echo "127.0.0.1 openriti.e2e-cp.local api.e2e-cp.local thunder.e2e-cp.local observer.e2e-op.local" >> /etc/hosts'
 ```
 
-It also needs the `occ` binary (`make go.build.occ`, auto-resolved from `bin/dist/`, override with `OCC_BIN`) and uses `OCC_CONTROL_PLANE_URL` (default `http://api.e2e-cp.local:28080`) for the API — distinct from `UI_BASE_URL`, which is the portal.
+It also needs the `riti` binary (`make go.build.riti`, auto-resolved from `bin/dist/`, override with `RITI_BIN`) and uses `RITI_CONTROL_PLANE_URL` (default `http://api.e2e-cp.local:28080`) for the API — distinct from `UI_BASE_URL`, which is the portal.
 
 ## Test walkthroughs
 
@@ -70,7 +70,7 @@ The exact steps each spec performs. Click a spec to expand; the source link poin
 
 Source: [`specs/auth/sign-in.spec.ts:14`](specs/auth/sign-in.spec.ts#L14)
 
-1. Navigate to `/` and click the on-page `Sign In` button (OpenChoreo OIDC provider)
+1. Navigate to `/` and click the on-page `Sign In` button (OpenRiti OIDC provider)
 2. Fill the Thunder login gate with the platform-engineer credentials and submit
 3. Wait for the `Home` link in the Backstage sidebar — proof the OIDC redirect round-tripped and a session exists
 4. Assert the page title matches the portal
@@ -78,15 +78,15 @@ Source: [`specs/auth/sign-in.spec.ts:14`](specs/auth/sign-in.spec.ts#L14)
 </details>
 
 <details>
-<summary><b>pkce-login</b> — `occ login` emits auth URL → browser drives consent → token persisted → `occ` API call succeeds</summary>
+<summary><b>pkce-login</b> — `riti login` emits auth URL → browser drives consent → token persisted → `riti` API call succeeds</summary>
 
 Source: [`specs/auth/pkce-login.spec.ts:70`](specs/auth/pkce-login.spec.ts#L70)
 
 1. Self-skips unless `api.e2e-cp.local` resolves on the host (see prerequisites above)
-2. Bootstrap an isolated `occ` home, add the e2e control-plane context, and spawn `occ login` with a noop browser shim
-3. Extract the OAuth2 authorization URL from `occ` stdout, navigate Playwright to it, and submit the PE credentials on Thunder's consent form
-4. Assert `occ login` exits 0 after the callback round-trips
-5. Cross-check the persisted token by running `occ component list` — exits 0
+2. Bootstrap an isolated `riti` home, add the e2e control-plane context, and spawn `riti login` with a noop browser shim
+3. Extract the OAuth2 authorization URL from `riti` stdout, navigate Playwright to it, and submit the PE credentials on Thunder's consent form
+4. Assert `riti login` exits 0 after the callback round-trips
+5. Cross-check the persisted token by running `riti component list` — exits 0
 
 </details>
 
@@ -214,10 +214,10 @@ Source: [`specs/observability/observability-panels.spec.ts`](specs/observability
 
 Source: [`specs/audit/audit-logs.spec.ts`](specs/audit/audit-logs.spec.ts)
 
-1. Self-skips unless `ClusterObservabilityPlane "default"` exists; requires `make e2e.setup E2E_WITH_UI=true E2E_WITH_OBSERVABILITY=true`, which enables audit on openchoreo-api, the observer, and the OpenSearch logs module
+1. Self-skips unless `ClusterObservabilityPlane "default"` exists; requires `make e2e.setup E2E_WITH_UI=true E2E_WITH_OBSERVABILITY=true`, which enables audit on openriti-api, the observer, and the OpenSearch logs module
 2. As PE, opens `/audit-logs`; asserts the heading, filter bar, "Last 7 days" time range, "Oldest First" sort, and the fixed table columns
-3. Creates a project through the scaffolder and confirms it with kubectl, then deep-links to `/audit-logs?f=action:create_project&f=resource.name:<project>&timeRange=1h&sort=desc` and clicks Refresh until the record is ingested; asserts exactly one row, actor `platform-engineer@openchoreo.dev`, result `success`, surface `rest`
-4. Opens the record drawer; asserts "via the REST API", the actor, category `management`, producer `openchoreo-api`, and the request line, then clicks the actor value and asserts it becomes an `actor.id:` filter chip that still matches the record
+3. Creates a project through the scaffolder and confirms it with kubectl, then deep-links to `/audit-logs?f=action:create_project&f=resource.name:<project>&timeRange=1h&sort=desc` and clicks Refresh until the record is ingested; asserts exactly one row, actor `platform-engineer@openriti.dev`, result `success`, surface `rest`
+4. Opens the record drawer; asserts "via the REST API", the actor, category `management`, producer `openriti-api`, and the request line, then clicks the actor value and asserts it becomes an `actor.id:` filter chip that still matches the record
 5. Deletes the project from its entity page, confirms it is gone with kubectl, and finds the matching `delete_project` record
 6. As the developer, opens `/audit-logs` and asserts "Insufficient Permissions" with no table rendered
 

@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package renderedrelease
@@ -14,8 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	openchoreov1alpha1 "github.com/openchoreo/openchoreo/api/v1alpha1"
-	"github.com/openchoreo/openchoreo/internal/labels"
+	openritiv1alpha1 "github.com/openriti-platform/openriti/api/v1alpha1"
+	"github.com/openriti-platform/openriti/internal/labels"
 )
 
 // A release stops rendering its objects in three places, and all of them clean up the
@@ -57,7 +57,7 @@ var _ = Describe("RenderedRelease cleanup", func() {
 		f.mustPass()
 		Expect(f.deletes()).To(BeEmpty())
 		if p.finalizes {
-			err := k8sClient.Get(ctx, f.key(), &openchoreov1alpha1.RenderedRelease{})
+			err := k8sClient.Get(ctx, f.key(), &openritiv1alpha1.RenderedRelease{})
 			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the finalizer is done, got %v", err)
 		}
 	}
@@ -247,7 +247,7 @@ var _ = Describe("RenderedRelease cleanup", func() {
 
 		f.deleteRelease()
 		f.mustPass()
-		err = k8sClient.Get(ctx, f.key(), &openchoreov1alpha1.RenderedRelease{})
+		err = k8sClient.Get(ctx, f.key(), &openritiv1alpha1.RenderedRelease{})
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "got %v", err)
 	})
 
@@ -288,7 +288,7 @@ var _ = Describe("RenderedRelease cleanup", func() {
 			return kinds
 		}
 		finalized := func(f *releaseFixture) bool {
-			return apierrors.IsNotFound(k8sClient.Get(ctx, f.key(), &openchoreov1alpha1.RenderedRelease{}))
+			return apierrors.IsNotFound(k8sClient.Get(ctx, f.key(), &openritiv1alpha1.RenderedRelease{}))
 		}
 
 		for _, tc := range answers {

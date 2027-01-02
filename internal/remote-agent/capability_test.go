@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteagent
@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/openchoreo/openchoreo/internal/remoteconnect"
+	"github.com/openriti-platform/openriti/internal/remoteconnect"
 )
 
 // recordingAuthorizer records the capability each stream presented.
@@ -143,7 +143,7 @@ func TestStreamWithoutCapabilityRefused(t *testing.T) {
 	}
 }
 
-// occ selects a tunnel and a capability together; the stream must carry that capability
+// riti selects a tunnel and a capability together; the stream must carry that capability
 // even if the provider has since moved on.
 func TestOpenStreamWithUsesTheGivenCapability(t *testing.T) {
 	echo := startEcho(t)

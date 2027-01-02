@@ -1,4 +1,4 @@
-# Copyright 2026 The OpenChoreo Authors
+# Copyright 2026 The OpenRiti Authors
 # SPDX-License-Identifier: Apache-2.0
 
 import logging
@@ -62,7 +62,10 @@ async def list_rca_reports(
     sort: Literal["asc", "desc"] = "desc",
     status: Literal["pending", "completed", "failed"] | None = None,
 ):
-    norm_start, norm_end = validate_time_range(start_time, end_time)
+    try:
+        norm_start, norm_end = validate_time_range(start_time, end_time)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     scope = await resolve_project_scope(
         namespace=namespace,
@@ -191,6 +194,6 @@ async def _update_action_statuses(
             report=stored["report"],
             namespace=stored.get("namespace"),
             project=stored.get("project"),
-            environment_uid=stored.get("resource", {}).get("openchoreo.dev/environment-uid"),
-            project_uid=stored.get("resource", {}).get("openchoreo.dev/project-uid"),
+            environment_uid=stored.get("resource", {}).get("openriti.dev/environment-uid"),
+            project_uid=stored.get("resource", {}).get("openriti.dev/project-uid"),
         )

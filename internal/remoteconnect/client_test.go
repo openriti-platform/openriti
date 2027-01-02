@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteconnect
@@ -44,7 +44,7 @@ func TestNewTunnelClientReportsRefusalAsTypedError(t *testing.T) {
 	}
 }
 
-// A refused stream leaves the session up, while a dropped connection ends it. occ redials
+// A refused stream leaves the session up, while a dropped connection ends it. riti redials
 // only the second, since the agent gives the same answer to a refusal on every tunnel.
 func TestTunnelClientReportsAnEndedSession(t *testing.T) {
 	client, server := net.Pipe()

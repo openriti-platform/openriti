@@ -1,4 +1,4 @@
-# Helm values for OpenChoreo Data Plane in k3d single-cluster setup
+# Helm values for OpenRiti Data Plane in k3d single-cluster setup
 
 # Gateway configuration for single-cluster setup
 gateway:
@@ -7,7 +7,7 @@ gateway:
   tls:
     enabled: false
 
-# `occ remote` SNI router. NodePort must match the config.yaml host port mapping.
+# `riti remote` SNI router. NodePort must match the config.yaml host port mapping.
 remoteAgentRouter:
   enabled: true
   service:

@@ -24,7 +24,7 @@ while [[ $# -gt 0 ]]; do
         --help|-h)
             echo "Usage: $0 [OPTIONS]"
             echo ""
-            echo "Build and deploy the Go Greeter sample service to OpenChoreo."
+            echo "Build and deploy the Go Greeter sample service to OpenRiti."
             echo "This demonstrates building a container image from source code using"
             echo "the Workflow Plane (Argo Workflows + Container Registry)."
             echo ""
@@ -62,7 +62,7 @@ if [[ "$CLEAN_MODE" == "true" ]]; then
 fi
 
 # Check if Workflow Plane is installed
-if ! kubectl get namespace openchoreo-workflow-plane &>/dev/null; then
+if ! kubectl get namespace openriti-workflow-plane &>/dev/null; then
     log_error "Workflow Plane is not installed!"
     log_info "The Workflow Plane is required to build container images from source code."
     log_info "Please reinstall with: ./install.sh --with-build"
@@ -88,19 +88,19 @@ fi
 
 # Parse and display the results
 echo "$apply_output" | while IFS= read -r line; do
-    if [[ "$line" == *"component.openchoreo.dev/${COMPONENT_NAME}"* ]]; then
+    if [[ "$line" == *"component.openriti.dev/${COMPONENT_NAME}"* ]]; then
         if [[ "$line" == *"created"* ]]; then
             log_success "Component '${COMPONENT_NAME}' created"
         elif [[ "$line" == *"configured"* ]] || [[ "$line" == *"unchanged"* ]]; then
             log_info "Component '${COMPONENT_NAME}' already exists"
         fi
-    elif [[ "$line" == *"workflowrun.openchoreo.dev/${WORKFLOWRUN_NAME}"* ]]; then
+    elif [[ "$line" == *"workflowrun.openriti.dev/${WORKFLOWRUN_NAME}"* ]]; then
         if [[ "$line" == *"created"* ]]; then
             log_success "WorkflowRun '${WORKFLOWRUN_NAME}' created"
         elif [[ "$line" == *"configured"* ]] || [[ "$line" == *"unchanged"* ]]; then
             log_info "WorkflowRun '${WORKFLOWRUN_NAME}' already exists"
         fi
-    elif [[ "$line" == *"releasebinding.openchoreo.dev/${RELEASE_BINDING_NAME}"* ]]; then
+    elif [[ "$line" == *"releasebinding.openriti.dev/${RELEASE_BINDING_NAME}"* ]]; then
         if [[ "$line" == *"created"* ]]; then
             log_success "ReleaseBinding '${RELEASE_BINDING_NAME}' created"
         elif [[ "$line" == *"configured"* ]] || [[ "$line" == *"unchanged"* ]]; then
@@ -124,10 +124,10 @@ while true; do
     if [[ -n "$WORKFLOW_NS" ]] && [[ "$WORKFLOW_NS" != "null" ]]; then
         # Check for clone phase
         if [[ ! -v build_phases_seen[clone] ]]; then
-            if kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Running" 2>/dev/null | grep -q "clone-step"; then
+            if grep -q "clone-step" <<< "$(kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Running" 2>/dev/null)"; then
                 log_info "  ↳ Cloning source repository..."
                 build_phases_seen[clone]=1
-            elif kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Succeeded" 2>/dev/null | grep -q "clone-step"; then
+            elif grep -q "clone-step" <<< "$(kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Succeeded" 2>/dev/null)"; then
                 log_success "  ✓ Source repository cloned"
                 build_phases_seen[clone]=1
             fi
@@ -135,10 +135,10 @@ while true; do
 
         # Check for build phase
         if [[ ! -v build_phases_seen[build] ]]; then
-            if kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Running" 2>/dev/null | grep -q "build-step"; then
+            if grep -q "build-step" <<< "$(kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Running" 2>/dev/null)"; then
                 log_info "  ↳ Building Docker image..."
                 build_phases_seen[build]=1
-            elif kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Succeeded" 2>/dev/null | grep -q "build-step"; then
+            elif grep -q "build-step" <<< "$(kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Succeeded" 2>/dev/null)"; then
                 log_success "  ✓ Docker image built"
                 build_phases_seen[build]=1
             fi
@@ -146,10 +146,10 @@ while true; do
 
         # Check for push phase
         if [[ ! -v build_phases_seen[push] ]]; then
-            if kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Running" 2>/dev/null | grep -q "publish-image"; then
+            if grep -q "publish-image" <<< "$(kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Running" 2>/dev/null)"; then
                 log_info "  ↳ Pushing image to registry..."
                 build_phases_seen[push]=1
-            elif kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Succeeded" 2>/dev/null | grep -q "publish-image"; then
+            elif grep -q "publish-image" <<< "$(kubectl get pods -n "$WORKFLOW_NS" -l "workflows.argoproj.io/workflow=${WORKFLOWRUN_NAME}" --field-selector="status.phase=Succeeded" 2>/dev/null)"; then
                 log_success "  ✓ Image pushed to registry"
                 build_phases_seen[push]=1
             fi

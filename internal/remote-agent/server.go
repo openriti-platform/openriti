@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package remoteagent
@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/yamux"
 	"golang.org/x/time/rate"
 
-	"github.com/openchoreo/openchoreo/internal/remoteconnect"
+	"github.com/openriti-platform/openriti/internal/remoteconnect"
 )
 
 // streamAuthorizer resolves a (capability, key) into a dial target by asking the
@@ -61,7 +61,7 @@ type Server struct {
 // cap; sample() yields a live capability to present.
 //
 // A session enters with no capability (it arrives with the first StreamOpen) and cannot
-// be heartbeated until then. Not a gap: occ's own renewals resolve on a cadence shorter
+// be heartbeated until then. Not a gap: riti's own renewals resolve on a cadence shorter
 // than the reaper's TTL, which refreshes the agent.
 type sessionTracker struct {
 	// max caps live sessions; 0 is unlimited.
@@ -320,7 +320,7 @@ func (s *Server) handshake(conn net.Conn, remote string) (uint64, bool) {
 		s.log.Warn("handshake rejected: protocol version",
 			"remote", remote, "client", hello.ProtocolVersion, "agent", remoteconnect.ProtocolVersion)
 		_ = remoteconnect.WriteMessage(conn, remoteconnect.HelloResult{OK: false, Error: fmt.Sprintf(
-			"unsupported protocol version: this remote-agent speaks %d, occ sent %d; upgrade whichever is older",
+			"unsupported protocol version: this remote-agent speaks %d, riti sent %d; upgrade whichever is older",
 			remoteconnect.ProtocolVersion, hello.ProtocolVersion)})
 		return 0, false
 	}

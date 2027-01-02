@@ -1,4 +1,4 @@
-# Copyright 2026 The OpenChoreo Authors
+# Copyright 2026 The OpenRiti Authors
 # SPDX-License-Identifier: Apache-2.0
 
 import logging
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from src.auth import get_oauth2_auth
-from src.clients.openchoreo_api import get
+from src.clients.openriti_api import get
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,8 @@ class AlertScope:
 def validate_time_range(start_time: str, end_time: str) -> tuple[str, str]:
     start_dt = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
     end_dt = datetime.fromisoformat(end_time.replace("Z", "+00:00"))
+    if (start_dt.tzinfo is None) != (end_dt.tzinfo is None):
+        raise ValueError("startTime and endTime must both include a timezone or both omit it")
     if start_dt > end_dt:
         raise ValueError("startTime must be before endTime")
     return start_dt.isoformat(), end_dt.isoformat()

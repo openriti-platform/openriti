@@ -1,4 +1,4 @@
-// Copyright 2026 The OpenChoreo Authors
+// Copyright 2026 The OpenRiti Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package renderedrelease
@@ -27,9 +27,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	openchoreov1alpha1 "github.com/openchoreo/openchoreo/api/v1alpha1"
-	k8sMocks "github.com/openchoreo/openchoreo/internal/clients/kubernetes/mocks"
-	"github.com/openchoreo/openchoreo/internal/labels"
+	openritiv1alpha1 "github.com/openriti-platform/openriti/api/v1alpha1"
+	k8sMocks "github.com/openriti-platform/openriti/internal/clients/kubernetes/mocks"
+	"github.com/openriti-platform/openriti/internal/labels"
 )
 
 const (
@@ -41,7 +41,7 @@ const (
 // forceDelete removes any known cleanup finalizers from a RenderedRelease and deletes it.
 // Safe to call even if the resource does not exist.
 func forceDelete(ctx context.Context, nn types.NamespacedName) {
-	r := &openchoreov1alpha1.RenderedRelease{}
+	r := &openritiv1alpha1.RenderedRelease{}
 	if err := k8sClient.Get(ctx, nn, r); err != nil {
 		return
 	}
@@ -55,7 +55,7 @@ func forceDelete(ctx context.Context, nn types.NamespacedName) {
 
 // forceDeleteClusterDataPlane removes a ClusterDataPlane by name.
 func forceDeleteClusterDataPlane(ctx context.Context, name string) {
-	cdp := &openchoreov1alpha1.ClusterDataPlane{}
+	cdp := &openritiv1alpha1.ClusterDataPlane{}
 	if err := k8sClient.Get(ctx, types.NamespacedName{Name: name}, cdp); err != nil {
 		return
 	}
@@ -64,7 +64,7 @@ func forceDeleteClusterDataPlane(ctx context.Context, name string) {
 
 // forceDeleteClusterObservabilityPlane removes a ClusterObservabilityPlane by name.
 func forceDeleteClusterObservabilityPlane(ctx context.Context, name string) {
-	cop := &openchoreov1alpha1.ClusterObservabilityPlane{}
+	cop := &openritiv1alpha1.ClusterObservabilityPlane{}
 	if err := k8sClient.Get(ctx, types.NamespacedName{Name: name}, cop); err != nil {
 		return
 	}
@@ -73,7 +73,7 @@ func forceDeleteClusterObservabilityPlane(ctx context.Context, name string) {
 
 // forceDeleteEnvironment removes an Environment by namespace/name.
 func forceDeleteEnvironment(ctx context.Context, nn types.NamespacedName) {
-	env := &openchoreov1alpha1.Environment{}
+	env := &openritiv1alpha1.Environment{}
 	if err := k8sClient.Get(ctx, nn, env); err != nil {
 		return
 	}
@@ -81,14 +81,14 @@ func forceDeleteEnvironment(ctx context.Context, nn types.NamespacedName) {
 }
 
 // makeMinimalRelease returns a RenderedRelease with the minimum required spec fields.
-func makeMinimalRelease(name, envName string) *openchoreov1alpha1.RenderedRelease {
-	return &openchoreov1alpha1.RenderedRelease{
+func makeMinimalRelease(name, envName string) *openritiv1alpha1.RenderedRelease {
+	return &openritiv1alpha1.RenderedRelease{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: testNs,
 		},
-		Spec: openchoreov1alpha1.RenderedReleaseSpec{
-			Owner: openchoreov1alpha1.RenderedReleaseOwner{
+		Spec: openritiv1alpha1.RenderedReleaseSpec{
+			Owner: openritiv1alpha1.RenderedReleaseOwner{
 				ProjectName:   "test-project",
 				ComponentName: "test-component",
 			},
@@ -98,30 +98,30 @@ func makeMinimalRelease(name, envName string) *openchoreov1alpha1.RenderedReleas
 }
 
 // makeClusterDataPlane returns a ClusterDataPlane with the required fields.
-func makeClusterDataPlane(name, planeID string) *openchoreov1alpha1.ClusterDataPlane {
-	return &openchoreov1alpha1.ClusterDataPlane{
+func makeClusterDataPlane(name, planeID string) *openritiv1alpha1.ClusterDataPlane {
+	return &openritiv1alpha1.ClusterDataPlane{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: name,
 		},
-		Spec: openchoreov1alpha1.ClusterDataPlaneSpec{
+		Spec: openritiv1alpha1.ClusterDataPlaneSpec{
 			PlaneID: planeID,
-			ClusterAgent: openchoreov1alpha1.ClusterAgentConfig{
-				ClientCA: openchoreov1alpha1.ValueFrom{Value: "test-ca-cert"},
+			ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+				ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
 			},
 		},
 	}
 }
 
 // makeClusterObservabilityPlane returns a ClusterObservabilityPlane with the required fields.
-func makeClusterObservabilityPlane(name, planeID string) *openchoreov1alpha1.ClusterObservabilityPlane {
-	return &openchoreov1alpha1.ClusterObservabilityPlane{
+func makeClusterObservabilityPlane(name, planeID string) *openritiv1alpha1.ClusterObservabilityPlane {
+	return &openritiv1alpha1.ClusterObservabilityPlane{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: name,
 		},
-		Spec: openchoreov1alpha1.ClusterObservabilityPlaneSpec{
+		Spec: openritiv1alpha1.ClusterObservabilityPlaneSpec{
 			PlaneID: planeID,
-			ClusterAgent: openchoreov1alpha1.ClusterAgentConfig{
-				ClientCA: openchoreov1alpha1.ValueFrom{Value: "test-ca-cert"},
+			ClusterAgent: openritiv1alpha1.ClusterAgentConfig{
+				ClientCA: openritiv1alpha1.ValueFrom{Value: "test-ca-cert"},
 			},
 			ObserverURL: "http://observer.test",
 		},
@@ -129,25 +129,25 @@ func makeClusterObservabilityPlane(name, planeID string) *openchoreov1alpha1.Clu
 }
 
 // makeClusterDataPlaneWithOPRef returns a ClusterDataPlane that references a ClusterObservabilityPlane.
-func makeClusterDataPlaneWithOPRef(name, planeID, copName string) *openchoreov1alpha1.ClusterDataPlane {
+func makeClusterDataPlaneWithOPRef(name, planeID, copName string) *openritiv1alpha1.ClusterDataPlane {
 	cdp := makeClusterDataPlane(name, planeID)
-	cdp.Spec.ObservabilityPlaneRef = &openchoreov1alpha1.ClusterObservabilityPlaneRef{
-		Kind: openchoreov1alpha1.ClusterObservabilityPlaneRefKindClusterObservabilityPlane,
+	cdp.Spec.ObservabilityPlaneRef = &openritiv1alpha1.ClusterObservabilityPlaneRef{
+		Kind: openritiv1alpha1.ClusterObservabilityPlaneRefKindClusterObservabilityPlane,
 		Name: copName,
 	}
 	return cdp
 }
 
 // makeEnvironment returns an Environment referencing a ClusterDataPlane.
-func makeEnvironment(name, cdpName string) *openchoreov1alpha1.Environment {
-	return &openchoreov1alpha1.Environment{
+func makeEnvironment(name, cdpName string) *openritiv1alpha1.Environment {
+	return &openritiv1alpha1.Environment{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: testNs,
 		},
-		Spec: openchoreov1alpha1.EnvironmentSpec{
-			DataPlaneRef: &openchoreov1alpha1.DataPlaneRef{
-				Kind: openchoreov1alpha1.DataPlaneRefKindClusterDataPlane,
+		Spec: openritiv1alpha1.EnvironmentSpec{
+			DataPlaneRef: &openritiv1alpha1.DataPlaneRef{
+				Kind: openritiv1alpha1.DataPlaneRefKindClusterDataPlane,
 				Name: cdpName,
 			},
 		},
@@ -185,7 +185,7 @@ func testReconcilerWithDPClient(dpClient client.Client, _, _ string) *Reconciler
 // leaves it on a plane: carrying the tracking labels that listLiveResourcesByGVKs
 // selects on, and the managedFields entry its server-side apply records. A fake
 // client only hands managedFields back when built WithReturnManagedFields.
-func makeLabeledUnstructured(apiVersion, kind, namespace, name, resourceID string, release *openchoreov1alpha1.RenderedRelease) *unstructured.Unstructured {
+func makeLabeledUnstructured(apiVersion, kind, namespace, name, resourceID string, release *openritiv1alpha1.RenderedRelease) *unstructured.Unstructured {
 	obj := &unstructured.Unstructured{}
 	obj.SetAPIVersion(apiVersion)
 	obj.SetKind(kind)
@@ -205,7 +205,7 @@ func makeLabeledUnstructured(apiVersion, kind, namespace, name, resourceID strin
 // makeLabelCopiedUnstructured creates an object that carries a release's tracking
 // labels without this controller having applied it, the way ESO leaves the Secret
 // it creates for an ExternalSecret that has no target template.
-func makeLabelCopiedUnstructured(apiVersion, kind, namespace, name, resourceID string, release *openchoreov1alpha1.RenderedRelease) *unstructured.Unstructured {
+func makeLabelCopiedUnstructured(apiVersion, kind, namespace, name, resourceID string, release *openritiv1alpha1.RenderedRelease) *unstructured.Unstructured {
 	obj := makeLabeledUnstructured(apiVersion, kind, namespace, name, resourceID, release)
 	setManagedBy(obj, esoFieldManager, metav1.ManagedFieldsOperationUpdate)
 	return obj
@@ -225,9 +225,9 @@ func mustReconcile(r *Reconciler, req reconcile.Request) reconcile.Result {
 }
 
 // fetchRelease re-reads a RenderedRelease from the API server.
-func fetchRelease(name string) *openchoreov1alpha1.RenderedRelease {
+func fetchRelease(name string) *openritiv1alpha1.RenderedRelease {
 	GinkgoHelper()
-	release := &openchoreov1alpha1.RenderedRelease{}
+	release := &openritiv1alpha1.RenderedRelease{}
 	Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: testNs, Name: name}, release)).To(Succeed())
 	return release
 }
@@ -273,7 +273,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			// First reconcile returns early after adding the finalizer — no requeue
 			Expect(result.Requeue).To(BeFalse())
 
-			got := &openchoreov1alpha1.RenderedRelease{}
+			got := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, got)).To(Succeed())
 			Expect(controllerutil.ContainsFinalizer(got, DataPlaneCleanupFinalizer)).To(BeTrue())
 		})
@@ -322,7 +322,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			// so the reconcile requeues itself to start the cleanup.
 			Expect(result.RequeueAfter).To(Equal(finalizeRetryInterval))
 
-			got := &openchoreov1alpha1.RenderedRelease{}
+			got := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, got)).To(Succeed())
 
 			cond := apimeta.FindStatusCondition(got.Status.Conditions, string(ConditionFinalizing))
@@ -349,7 +349,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			// After one reconcile the finalizer should still be present (cleanup didn't succeed)
 			_, _ = r.Reconcile(ctx, reconcile.Request{NamespacedName: nn})
 
-			got := &openchoreov1alpha1.RenderedRelease{}
+			got := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, got)).To(Succeed())
 			Expect(controllerutil.ContainsFinalizer(got, DataPlaneCleanupFinalizer)).To(BeTrue())
 		})
@@ -371,7 +371,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			// Without a finalizer the API server removes the object immediately
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, "5s", "100ms").Should(BeTrue())
 
@@ -401,7 +401,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 
 			By("stripping the finalizer so finalize() returns early")
-			fetched := &openchoreov1alpha1.RenderedRelease{}
+			fetched := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, fetched)).To(Succeed())
 			controllerutil.RemoveFinalizer(fetched, DataPlaneCleanupFinalizer)
 			Expect(k8sClient.Update(ctx, fetched)).To(Succeed())
@@ -438,7 +438,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 		It("should persist status conditions via status subresource", func() {
 			By("fetching release")
-			release := &openchoreov1alpha1.RenderedRelease{}
+			release := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, release)).To(Succeed())
 
 			By("updating status with a condition")
@@ -455,7 +455,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			Expect(k8sClient.Status().Update(ctx, release)).To(Succeed())
 
 			By("re-fetching and verifying condition persisted")
-			fetched := &openchoreov1alpha1.RenderedRelease{}
+			fetched := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, fetched)).To(Succeed())
 			cond := apimeta.FindStatusCondition(fetched.Status.Conditions, "TestCondition")
 			Expect(cond).NotTo(BeNil())
@@ -465,11 +465,11 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 		It("should persist resource inventory in status", func() {
 			By("fetching release")
-			release := &openchoreov1alpha1.RenderedRelease{}
+			release := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, release)).To(Succeed())
 
 			By("writing resource status entries")
-			release.Status.Resources = []openchoreov1alpha1.RenderedManifestStatus{
+			release.Status.Resources = []openritiv1alpha1.RenderedManifestStatus{
 				{
 					ID:           "res-1",
 					Group:        "apps",
@@ -477,17 +477,17 @@ var _ = Describe("RenderedRelease Controller", func() {
 					Kind:         "Deployment",
 					Name:         "my-deploy",
 					Namespace:    "dp-ns",
-					HealthStatus: openchoreov1alpha1.HealthStatusHealthy,
+					HealthStatus: openritiv1alpha1.HealthStatusHealthy,
 				},
 			}
 			Expect(k8sClient.Status().Update(ctx, release)).To(Succeed())
 
 			By("re-fetching and verifying resources persisted")
-			fetched := &openchoreov1alpha1.RenderedRelease{}
+			fetched := &openritiv1alpha1.RenderedRelease{}
 			Expect(k8sClient.Get(ctx, nn, fetched)).To(Succeed())
 			Expect(fetched.Status.Resources).To(HaveLen(1))
 			Expect(fetched.Status.Resources[0].ID).To(Equal("res-1"))
-			Expect(fetched.Status.Resources[0].HealthStatus).To(Equal(openchoreov1alpha1.HealthStatusHealthy))
+			Expect(fetched.Status.Resources[0].HealthStatus).To(Equal(openritiv1alpha1.HealthStatusHealthy))
 		})
 	})
 
@@ -529,7 +529,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 					"key": "value"
 				}
 			}`)
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{
 					ID:     "cm-happy-1",
 					Object: &runtime.RawExtension{Raw: cmJSON},
@@ -636,7 +636,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 					}
 				}
 			}`)
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{
 					ID:     "deploy-trans-1",
 					Object: &runtime.RawExtension{Raw: deployJSON},
@@ -666,7 +666,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			updated := fetchRelease(releaseName)
 			Expect(updated.Status.Resources).To(HaveLen(1))
 			Expect(updated.Status.Resources[0].ID).To(Equal("deploy-trans-1"))
-			Expect(updated.Status.Resources[0].HealthStatus).To(Equal(openchoreov1alpha1.HealthStatusProgressing))
+			Expect(updated.Status.Resources[0].HealthStatus).To(Equal(openritiv1alpha1.HealthStatusProgressing))
 		})
 	})
 
@@ -709,7 +709,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 				"metadata": {"name": "` + svcName + `", "namespace": "default"},
 				"spec": {"ports": [{"name": "http", "port": 80}]}
 			}`)
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{ID: "svc-churn-1", Object: &runtime.RawExtension{Raw: svcJSON}},
 			}
 			Expect(k8sClient.Create(ctx, release)).To(Succeed())
@@ -787,7 +787,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release")
 			Expect(k8sClient.Delete(ctx, fetched)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -806,7 +806,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Next reconcile: nothing left on the plane, finalizer removed")
 			mustReconcile(r, reconcileRequest(releaseName))
 			Eventually(func() bool {
-				return apierrors.IsNotFound(k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{}))
+				return apierrors.IsNotFound(k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{}))
 			}, testTimeout, testInterval).Should(BeTrue())
 		})
 	})
@@ -850,7 +850,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Verifying the object is marked for deletion but still present")
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -874,7 +874,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Verifying the RenderedRelease is deleted after finalizer removal")
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, testTimeout, testInterval).Should(BeTrue(),
 				"RenderedRelease should be fully deleted after finalizer removal")
@@ -925,7 +925,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release (sets DeletionTimestamp; finalizer blocks removal)")
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -949,7 +949,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Verifying the RenderedRelease is fully deleted")
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, testTimeout, testInterval).Should(BeTrue())
 		})
@@ -1004,7 +1004,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release")
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -1026,7 +1026,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			result = mustReconcile(r, reconcileRequest(releaseName))
 			Expect(result.RequeueAfter).To(BeZero(), "finalize must not wait on an object it did not apply")
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, testTimeout, testInterval).Should(BeTrue())
 			Expect(dpClient.Get(ctx, secretKey, &corev1.Secret{})).To(Succeed(),
@@ -1058,7 +1058,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release")
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -1176,7 +1176,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 					"key": "op-value"
 				}
 			}`)
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{
 					ID:     "cm-op-1",
 					Object: &runtime.RawExtension{Raw: cmJSON},
@@ -1263,7 +1263,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 					"key": "op-value"
 				}
 			}`, targetNs))
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{
 					ID:     "cm-op-ns-1",
 					Object: &runtime.RawExtension{Raw: cmJSON},
@@ -1334,7 +1334,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 					"key": "dp-value"
 				}
 			}`, targetNs))
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{
 					ID:     "cm-dp-ns-1",
 					Object: &runtime.RawExtension{Raw: cmJSON},
@@ -1393,7 +1393,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 					"namespace": "default"
 				}
 			}`)
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{
 					ID:     "bad-1",
 					Object: &runtime.RawExtension{Raw: badJSON},
@@ -1470,7 +1470,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 				},
 				"data": {"key": "remove"}
 			}`)
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{ID: "cm-keep-1", Object: &runtime.RawExtension{Raw: cm1JSON}},
 				{ID: "cm-remove-1", Object: &runtime.RawExtension{Raw: cm2JSON}},
 			}
@@ -1489,7 +1489,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Removing cm-remove from the spec")
 			updated := fetchRelease(releaseName)
-			updated.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			updated.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{ID: "cm-keep-1", Object: &runtime.RawExtension{Raw: cm1JSON}},
 			}
 			Expect(k8sClient.Update(ctx, updated)).To(Succeed())
@@ -1541,7 +1541,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 				},
 				"data": {"key": "default-tp"}
 			}`)
-			release.Spec.Resources = []openchoreov1alpha1.RenderedManifest{
+			release.Spec.Resources = []openritiv1alpha1.RenderedManifest{
 				{ID: "cm-dtp-1", Object: &runtime.RawExtension{Raw: cmJSON}},
 			}
 			Expect(k8sClient.Create(ctx, release)).To(Succeed())
@@ -1602,7 +1602,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release")
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -1621,7 +1621,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Verifying the RenderedRelease is fully deleted")
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, testTimeout, testInterval).Should(BeTrue())
 		})
@@ -1669,7 +1669,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release (sets DeletionTimestamp; finalizer blocks removal)")
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -1690,7 +1690,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Verifying the RenderedRelease is fully deleted after finalizer removal")
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, testTimeout, testInterval).Should(BeTrue())
 		})
@@ -1735,10 +1735,10 @@ var _ = Describe("RenderedRelease Controller", func() {
 			fetched := fetchRelease(releaseName)
 
 			By("Setting status.resources to include an ObservabilityAlertRule entry")
-			fetched.Status.Resources = []openchoreov1alpha1.RenderedManifestStatus{
+			fetched.Status.Resources = []openritiv1alpha1.RenderedManifestStatus{
 				{
 					ID:      "alert-rule-1",
-					Group:   "openchoreo.dev",
+					Group:   "openriti.dev",
 					Version: "v1alpha1",
 					Kind:    "ObservabilityAlertRule",
 					Name:    "my-alert-rule",
@@ -1751,7 +1751,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Creating a fake OP client with a live ObservabilityAlertRule that has tracking labels")
 			liveAlertRule := makeLabeledUnstructured(
-				"openchoreo.dev/v1alpha1", "ObservabilityAlertRule",
+				"openriti.dev/v1alpha1", "ObservabilityAlertRule",
 				"", "my-alert-rule", "alert-rule-1", fetched)
 			opClient := fake.NewClientBuilder().
 				WithScheme(k8sClient.Scheme()).
@@ -1763,7 +1763,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release (sets DeletionTimestamp)")
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -1787,7 +1787,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Verifying the RenderedRelease is fully deleted")
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, testTimeout, testInterval).Should(BeTrue())
 		})
@@ -1829,8 +1829,8 @@ var _ = Describe("RenderedRelease Controller", func() {
 			release.Finalizers = []string{ObsPlaneCleanupFinalizer}
 			Expect(k8sClient.Create(ctx, release)).To(Succeed())
 			fetched := fetchRelease(releaseName)
-			fetched.Status.Resources = []openchoreov1alpha1.RenderedManifestStatus{{
-				ID: "alert-rule-1", Group: "openchoreo.dev", Version: "v1alpha1",
+			fetched.Status.Resources = []openritiv1alpha1.RenderedManifestStatus{{
+				ID: "alert-rule-1", Group: "openriti.dev", Version: "v1alpha1",
 				Kind: "ObservabilityAlertRule", Name: "my-alert-rule",
 			}}
 			Expect(k8sClient.Status().Update(ctx, fetched)).To(Succeed())
@@ -1838,7 +1838,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 
 			By("Seeding the obs plane with a rule that carries the labels but was written by another manager")
 			copied := makeLabelCopiedUnstructured(
-				"openchoreo.dev/v1alpha1", "ObservabilityAlertRule",
+				"openriti.dev/v1alpha1", "ObservabilityAlertRule",
 				"", "my-alert-rule", "alert-rule-1", fetched)
 			opClient := fake.NewClientBuilder().
 				WithScheme(k8sClient.Scheme()).
@@ -1850,7 +1850,7 @@ var _ = Describe("RenderedRelease Controller", func() {
 			By("Deleting the release")
 			Expect(k8sClient.Delete(ctx, release)).To(Succeed())
 			Eventually(func() bool {
-				updated := &openchoreov1alpha1.RenderedRelease{}
+				updated := &openritiv1alpha1.RenderedRelease{}
 				if err := k8sClient.Get(ctx, nn, updated); err != nil {
 					return false
 				}
@@ -1864,12 +1864,12 @@ var _ = Describe("RenderedRelease Controller", func() {
 			result := mustReconcile(r, reconcileRequest(releaseName))
 			Expect(result.RequeueAfter).To(BeZero(), "finalize must not wait on an object it did not apply")
 			Eventually(func() bool {
-				err := k8sClient.Get(ctx, nn, &openchoreov1alpha1.RenderedRelease{})
+				err := k8sClient.Get(ctx, nn, &openritiv1alpha1.RenderedRelease{})
 				return apierrors.IsNotFound(err)
 			}, testTimeout, testInterval).Should(BeTrue())
 
 			rule := &unstructured.Unstructured{}
-			rule.SetAPIVersion("openchoreo.dev/v1alpha1")
+			rule.SetAPIVersion("openriti.dev/v1alpha1")
 			rule.SetKind("ObservabilityAlertRule")
 			Expect(opClient.Get(ctx, ruleKey, rule)).To(Succeed(),
 				"an object this controller did not apply must not be deleted")
@@ -2005,8 +2005,8 @@ var _ = Describe("listLiveResourcesByGVKs", func() {
 		_ = k8sClient.Delete(ctx, obj)
 	}
 
-	makeRelease := func(uid string) *openchoreov1alpha1.RenderedRelease {
-		r := &openchoreov1alpha1.RenderedRelease{}
+	makeRelease := func(uid string) *openritiv1alpha1.RenderedRelease {
+		r := &openritiv1alpha1.RenderedRelease{}
 		r.UID = types.UID(uid)
 		return r
 	}
