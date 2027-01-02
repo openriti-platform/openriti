@@ -33,8 +33,10 @@ import (
 	"github.com/openriti-platform/openriti/internal/riti/cmd/endpointtype"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/environment"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/export"
+	"github.com/openriti-platform/openriti/internal/riti/cmd/lint"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/login"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/logout"
+	"github.com/openriti-platform/openriti/internal/riti/cmd/lsp"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/namespace"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/observabilityalertsnotificationchannel"
 	"github.com/openriti-platform/openriti/internal/riti/cmd/observabilityplane"
@@ -77,6 +79,9 @@ func BuildRootCmd() *cobra.Command {
 		login.NewLoginCmd(),
 		logout.NewLogoutCmd(),
 		config.NewConfigCmd(),
+		lint.NewLintCmd(),
+		lint.NewLinterCmd(),
+		lsp.NewLSPCmd(),
 		version.NewVersionCmd(),
 		componentrelease.NewComponentReleaseCmd(f),
 		resourcerelease.NewResourceReleaseCmd(f),

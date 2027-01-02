@@ -1,0 +1,6 @@
+{
+  "templatesDir": "tools/language-server/templates",
+  "sources": [
+    { "root": "." }
+  ]
+}

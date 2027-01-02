@@ -5,6 +5,7 @@ package version
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openriti-platform/openriti/internal/riti/testutil"
+	"github.com/openriti-platform/openriti/internal/version"
+	"github.com/openriti-platform/openriti/tools/language-server/templates"
 )
 
 func TestNewVersionCmd_Use(t *testing.T) {
@@ -181,4 +184,32 @@ func TestFetchServerVersion_InvalidJSON(t *testing.T) {
 	_, err := fetchServerVersion()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse server version")
+}
+
+func TestTemplatesInventoryDoesNotContactServer(t *testing.T) {
+	testutil.SetupTestHome(t)
+	testutil.SetTransport(t, testutil.RoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		t.Fatal("embedded template inventory must not contact a server")
+		return nil, fmt.Errorf("unexpected request")
+	}))
+	cmd := NewVersionCmd()
+	output := &bytes.Buffer{}
+	cmd.SetOut(output)
+	cmd.SetArgs([]string{"--templates"})
+	require.NoError(t, cmd.Execute())
+	var inventory templates.Inventory
+	require.NoError(t, json.Unmarshal(output.Bytes(), &inventory))
+	want, err := templates.EmbeddedInventory(version.Get().Version)
+	require.NoError(t, err)
+	require.Equal(t, want, inventory, "legacy inventory must remain unfiltered")
+}
+
+func TestTemplatesFlagHiddenFromHelp(t *testing.T) {
+	cmd := NewVersionCmd()
+	require.True(t, cmd.Flags().Lookup("templates").Hidden)
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetArgs([]string{"--help"})
+	require.NoError(t, cmd.Execute())
+	require.NotContains(t, output.String(), "--templates")
 }

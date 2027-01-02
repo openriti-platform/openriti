@@ -2,6 +2,12 @@
 
 ##@ Code Generation and Linting
 
+JSON_SCHEMA_CONFIG ?= tools/language-server/lang-server-utils/crd-schema-generator/crd-schema-generator.config.json
+
+.PHONY: lint-schemas
+lint-schemas: ## Package versioned LSP/linter CRDs from the configured release sources
+	cd "$(PROJECT_DIR)" && $(GO) run ./tools/language-server/lang-server-utils/crd-schema-generator --config "$(JSON_SCHEMA_CONFIG)"
+
 # All project Go files, excluding generated / vendored paths
 ALL_GO_FILES := $(shell \
 	find . -type f -name '*.go' \

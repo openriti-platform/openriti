@@ -14,6 +14,7 @@ import (
 
 	"github.com/openriti-platform/openriti/internal/riti/cmd/config"
 	"github.com/openriti-platform/openriti/internal/version"
+	"github.com/openriti-platform/openriti/tools/language-server/templates"
 )
 
 // serverVersionResponse represents the server version response from the API.
@@ -28,11 +29,20 @@ type serverVersionResponse struct {
 }
 
 func NewVersionCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "version",
-		Short: "Print the client and server version",
+	var showTemplates bool
+	cmd := &cobra.Command{
+		Use:         "version",
+		Short:       "Print the client and server version",
+		Annotations: map[string]string{config.SkipContextBootstrapAnnotation: "templates"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			v := version.Get()
+			if showTemplates {
+				inventory, err := templates.EmbeddedInventory(v.Version)
+				if err != nil {
+					return err
+				}
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(inventory)
+			}
 			fmt.Println("Client:")
 			fmt.Printf("  Version:      %s\n", v.Version)
 			fmt.Printf("  Git Revision: %s\n", v.GitRevision)
@@ -55,6 +65,9 @@ func NewVersionCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&showTemplates, "templates", false, "Print the embedded template inventory as JSON without contacting a server")
+	_ = cmd.Flags().MarkHidden("templates")
+	return cmd
 }
 
 func fetchServerVersion() (*serverVersionResponse, error) {

@@ -41,16 +41,32 @@ const maxListsRangeSize int64 = 10_000
 // This includes optional types, common utility extensions for strings, encoding,
 // math, lists, sets, two-variable comprehensions, and OpenRiti custom functions.
 func BaseCELExtensions() []cel.EnvOption {
-	opts := []cel.EnvOption{
-		cel.OptionalTypes(),
-		ext.Strings(),
-		ext.Encoders(),
-		ext.Math(),
-		ext.Lists(ext.ListsMaxRangeSize(maxListsRangeSize)),
-		ext.Sets(),
-		ext.TwoVarComprehensions(),
-	}
+	_, opts := StandardCELExtensions()
 	return append(opts, CustomFunctions()...)
+}
+
+// StandardCELExtensions returns the metadata names and options for the standard
+// CEL extensions shared by the template runtime and the environment generator.
+func StandardCELExtensions() ([]string, []cel.EnvOption) {
+	extensions := [...]struct {
+		name   string
+		option cel.EnvOption
+	}{
+		{"optionalTypes", cel.OptionalTypes()},
+		{"strings", ext.Strings()},
+		{"encoders", ext.Encoders()},
+		{"math", ext.Math()},
+		{"lists", ext.Lists(ext.ListsMaxRangeSize(maxListsRangeSize))},
+		{"sets", ext.Sets()},
+		{"twoVarComprehensions", ext.TwoVarComprehensions()},
+	}
+	names := make([]string, 0, len(extensions))
+	options := make([]cel.EnvOption, 0, len(extensions))
+	for _, extension := range extensions {
+		names = append(names, extension.name)
+		options = append(options, extension.option)
+	}
+	return names, options
 }
 
 // omitValue is a sentinel used to mark values that should be pruned after rendering.

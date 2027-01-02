@@ -20,6 +20,47 @@ const (
 	mockIssuerOIDCDiscovery  = "mock-issuer/.well-known/openid-configuration"
 )
 
+func TestFetchOIDCConfigClientCompatibility(t *testing.T) {
+	const currentClient = `"openriti_clients":[{"name":"cli","client_id":"current"}]`
+	const legacyClient = `"openchoreo_clients":[{"name":"cli","client_id":"legacy"}]`
+	tests := []struct {
+		name     string
+		metadata string
+		client   string
+		security bool
+	}{
+		{"legacy", legacyClient + `,"openchoreo_security_enabled":true`, "legacy", true},
+		{"legacy with security disabled", legacyClient + `,"openchoreo_security_enabled":false`, "legacy", false},
+		{"fallback when current list has no CLI", `"openriti_clients":[{"name":"web"}],` + legacyClient, "legacy", true},
+		{"prefer current client", currentClient + "," + legacyClient, "current", true},
+		{"current security disabled", currentClient + `,"openriti_security_enabled":false`, "current", false},
+		{"either flag can require security", currentClient + `,"openriti_security_enabled":false,"openchoreo_security_enabled":true`, "current", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.SetTransport(t, testutil.RoundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Host+r.URL.Path == mockAPIProtectedResource {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body: io.NopCloser(bytes.NewBufferString(
+							`{"authorization_servers":["http://mock-issuer"],` + tt.metadata + `}`,
+						)),
+					}, nil
+				}
+				return testutil.JSONResp(http.StatusOK, oidcProviderDiscovery{
+					AuthorizationEndpoint: "https://auth.example.com/authorize",
+					TokenEndpoint:         "https://auth.example.com/token",
+				}), nil
+			}))
+
+			cfg, err := FetchOIDCConfig("http://mock-api")
+			require.NoError(t, err)
+			assert.Equal(t, tt.client, cfg.ClientID)
+			assert.Equal(t, tt.security, cfg.SecurityEnabled)
+		})
+	}
+}
+
 func TestFetchOIDCConfig(t *testing.T) {
 	const issuer = "http://mock-issuer"
 	const apiURL = "http://mock-api"
@@ -31,7 +72,7 @@ func TestFetchOIDCConfig(t *testing.T) {
 				return testutil.JSONResp(http.StatusOK, protectedResourceResponse{
 					AuthorizationServers:    []string{issuer},
 					OpenRitiClients:         []clientInfo{{Name: "cli", ClientID: "cli-client-id", Scopes: []string{"openid", "profile"}}},
-					OpenRitiSecurityEnabled: true,
+					OpenRitiSecurityEnabled: new(true),
 				}), nil
 			case mockIssuerOIDCDiscovery:
 				return testutil.JSONResp(http.StatusOK, oidcProviderDiscovery{

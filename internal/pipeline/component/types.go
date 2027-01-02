@@ -6,6 +6,8 @@ package component
 import (
 	"time"
 
+	"github.com/google/cel-go/cel"
+
 	"github.com/openriti-platform/openriti/api/v1alpha1"
 	pipelinecontext "github.com/openriti-platform/openriti/internal/pipeline/component/context"
 	"github.com/openriti-platform/openriti/internal/pipeline/component/renderer"
@@ -17,6 +19,7 @@ import (
 // to generate fully resolved Kubernetes resource manifests.
 type Pipeline struct {
 	templateEngine *template.Engine
+	celExtensions  []cel.EnvOption
 
 	// celCostLimit bounds the accumulated cost of a single CEL expression.
 	// Zero selects the template engine's built-in default.

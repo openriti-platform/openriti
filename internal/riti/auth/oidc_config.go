@@ -25,9 +25,11 @@ type OIDCConfig struct {
 
 // protectedResourceResponse represents the extended /.well-known/oauth-protected-resource response
 type protectedResourceResponse struct {
-	AuthorizationServers    []string     `json:"authorization_servers"`
-	OpenRitiClients         []clientInfo `json:"openriti_clients"`
-	OpenRitiSecurityEnabled bool         `json:"openriti_security_enabled"`
+	AuthorizationServers      []string     `json:"authorization_servers"`
+	OpenRitiClients           []clientInfo `json:"openriti_clients"`
+	OpenRitiSecurityEnabled   *bool        `json:"openriti_security_enabled,omitempty"`
+	OpenChoreoClients         []clientInfo `json:"openchoreo_clients,omitempty"`
+	OpenChoreoSecurityEnabled *bool        `json:"openchoreo_security_enabled,omitempty"`
 }
 
 // clientInfo holds OAuth client configuration for an OpenRiti integration
@@ -60,15 +62,9 @@ func FetchOIDCConfig(apiURL string) (*OIDCConfig, error) {
 	}
 	issuer := resource.AuthorizationServers[0]
 
-	var cliClient *clientInfo
-	for i := range resource.OpenRitiClients {
-		if resource.OpenRitiClients[i].Name == "cli" {
-			cliClient = &resource.OpenRitiClients[i]
-			break
-		}
-	}
+	cliClient := resource.cliClient()
 	if cliClient == nil {
-		return nil, fmt.Errorf("CLI client configuration (name='cli') not found in openriti_clients")
+		return nil, fmt.Errorf("CLI client configuration (name='cli') not found in openriti_clients or openchoreo_clients")
 	}
 
 	provider, err := fetchOIDCProviderDiscovery(issuer)
@@ -81,10 +77,30 @@ func FetchOIDCConfig(apiURL string) (*OIDCConfig, error) {
 		TokenEndpoint:         provider.TokenEndpoint,
 		ClientID:              cliClient.ClientID,
 		Scopes:                cliClient.Scopes,
-		SecurityEnabled:       resource.OpenRitiSecurityEnabled,
+		SecurityEnabled:       resource.securityEnabled(),
 		Issuer:                issuer,
 		JwksURI:               provider.JwksURI,
 	}, nil
+}
+
+func (r *protectedResourceResponse) cliClient() *clientInfo {
+	for _, clients := range [][]clientInfo{r.OpenRitiClients, r.OpenChoreoClients} {
+		for i := range clients {
+			if clients[i].Name == "cli" {
+				return &clients[i]
+			}
+		}
+	}
+	return nil
+}
+
+func (r *protectedResourceResponse) securityEnabled() bool {
+	// Only treat security as disabled when discovery explicitly says so
+	// and neither field requires it.
+	current, legacy := r.OpenRitiSecurityEnabled, r.OpenChoreoSecurityEnabled
+	return (current == nil && legacy == nil) ||
+		(current != nil && *current) ||
+		(legacy != nil && *legacy)
 }
 
 func fetchProtectedResource(apiURL string) (*protectedResourceResponse, error) {

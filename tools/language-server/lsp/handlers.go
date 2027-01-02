@@ -1,0 +1,336 @@
+// Copyright 2026 The OpenChoreo Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package lsp
+
+import (
+	"os"
+
+	"github.com/tliron/glsp"
+	protocol "github.com/tliron/glsp/protocol_3_16"
+
+	"github.com/openriti-platform/openriti/internal/pathutil"
+	"github.com/openriti-platform/openriti/tools/language-server/lint/ruleengine/template"
+	"github.com/openriti-platform/openriti/tools/language-server/lsp/hover"
+)
+
+// buildVersion is stamped at release time via
+// -ldflags "-X github.com/openriti-platform/openriti/tools/language-server/lsp.buildVersion=$VERSION"
+// and logged at initialize so the running binary can be identified in the
+// client's server output channel.
+var buildVersion = "dev"
+
+// extractTemplateVersion pulls a template version string out of the LSP
+// client's initializationOptions or configuration settings. Clients may send
+// the value directly ({"templateVersion": "v1.2.0"}), nested under an
+// "openchoreo" section (as workspace/didChangeConfiguration receives a
+// configurationSection), as a settings map, or as a plain string. Empty when
+// the client sent nothing relevant.
+func extractTemplateVersion(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case map[string]any:
+		if s, ok := t["templateVersion"].(string); ok && s != "" {
+			return s
+		}
+		// workspace/didChangeConfiguration with configurationSection wraps the
+		// section content under the section name.
+		if open, ok := t["openchoreo"].(map[string]any); ok {
+			if s, ok := open["templateVersion"].(string); ok {
+				return s
+			}
+		}
+	case map[string]string:
+		return t["templateVersion"]
+	case []any:
+		// Some clients deliver settings as an array of section maps.
+		for _, item := range t {
+			if s := extractTemplateVersion(item); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+// applyTemplateVersion selects the given template version ("" and "latest"
+// resolve to the latest). An unavailable version must not silently switch a
+// client to incompatible templates.
+func applyTemplateVersion(version string) string {
+	if version == "" || version == "latest" {
+		version = template.LatestVersion
+	}
+	if err := template.SetVersion(version); err != nil {
+		return ""
+	}
+	return template.CurrentVersion()
+}
+
+// DidChangeConfiguration applies a client template-version change and
+// re-publishes diagnostics for every open document under the new version.
+func (s *Server) DidChangeConfiguration(
+	context *glsp.Context,
+	params *protocol.DidChangeConfigurationParams,
+) error {
+	version := extractTemplateVersion(params.Settings)
+	if version == "" {
+		return nil
+	}
+	applied := applyTemplateVersion(version)
+	if applied == "" {
+		s.notifyShow(context, protocol.MessageTypeError, "Template version "+version+" is unavailable; select an available template version or install the matching riti release.")
+		return nil
+	}
+	if s.logger != nil {
+		s.logger.Info("template version changed", "version", applied)
+	}
+	s.invalidateValidationCache()
+	stalePostRender := s.clearPostRenderAll()
+	openDocs := s.snapshotOpenDocuments()
+	open := make(map[string]struct{}, len(openDocs))
+	for _, doc := range openDocs {
+		open[pathutil.DocumentKey(doc.URI)] = struct{}{}
+		s.publishDiagnosticsAsync(doc.URI, doc.Version, s.diagnosticsForCached(doc.URI, doc.Text))
+	}
+	for _, uri := range stalePostRender {
+		if _, ok := open[pathutil.DocumentKey(uri)]; !ok {
+			s.publishDiagnosticsAsync(uri, 0, nil)
+		}
+	}
+	return nil
+}
+
+func (s *Server) Initialize(
+	context *glsp.Context,
+	params *protocol.InitializeParams,
+) (any, error) {
+	version := "0.2.0"
+
+	// Declare cluster-backed validation before document synchronization or the
+	// workspace scan can publish diagnostics. Empty/loading feeds are unknown.
+	if opts, ok := params.InitializationOptions.(map[string]any); ok && opts["clusterReferenceFeeds"] == true {
+		s.cluster.mu.Lock()
+		s.cluster.names = map[string][]string{}
+		s.cluster.mu.Unlock()
+	}
+
+	openClose := true
+	change := protocol.TextDocumentSyncKindIncremental
+	save := true
+	codeLensResolve := false
+
+	// Index workspace in the background so initialize responds promptly, and
+	// report $/progress when the client declares WorkDoneProgress support.
+	if params.Capabilities.Window != nil &&
+		params.Capabilities.Window.WorkDoneProgress != nil &&
+		*params.Capabilities.Window.WorkDoneProgress {
+		s.indexProgress = true
+	}
+
+	roots := resolveWorkspaceRoots(params)
+	s.workspaceRootsMu.Lock()
+	s.workspaceRoots = roots
+	s.workspaceRootsMu.Unlock()
+	if len(roots) > 0 {
+		s.initialIndexStarted = true
+		s.beginIndexing(roots)
+	}
+
+	if s.logger != nil {
+		s.logger.Info("OpenRiti LSP initialized",
+			"build", buildVersion,
+			"roots", roots)
+	}
+
+	// The client may select a template version via initializationOptions
+	// (industry-standard LSP config channel). Defaults to the latest version.
+	var activeTemplate string
+	if opts := params.InitializationOptions; opts != nil {
+		if v := extractTemplateVersion(opts); v != "" {
+			if err := template.SetVersion(v); err != nil {
+				return nil, err
+			}
+			activeTemplate = applyTemplateVersion(v)
+		}
+	}
+	if activeTemplate == "" {
+		activeTemplate = applyTemplateVersion(template.LatestVersion)
+	}
+	if s.logger != nil {
+		s.logger.Info("template version selected", "version", activeTemplate)
+	}
+
+	// Surface schema/hover config load failures instead of crashing.
+	template.AllKinds()
+	if err := template.LoadError(); err != nil {
+		s.notifyShow(context, protocol.MessageTypeWarning,
+			"Schema registry failed to load: "+err.Error())
+		s.notifyLog(context, protocol.MessageTypeError,
+			"template.LoadError: "+err.Error())
+	}
+	if err := hover.LoadError(); err != nil {
+		s.notifyShow(context, protocol.MessageTypeWarning,
+			"Hover configuration failed to load: "+err.Error())
+		s.notifyLog(context, protocol.MessageTypeError,
+			"hover.LoadError: "+err.Error())
+	}
+
+	return protocol.InitializeResult{
+
+		ServerInfo: &protocol.InitializeResultServerInfo{
+			Name:    languageServerName,
+			Version: &version,
+		},
+
+		Capabilities: protocol.ServerCapabilities{
+			Experimental: map[string]any{"projectRenderingValidation": true, "celMemberCompletion": true},
+			Workspace:    &protocol.ServerCapabilitiesWorkspace{WorkspaceFolders: &protocol.WorkspaceFoldersServerCapabilities{Supported: &openClose, ChangeNotifications: &protocol.BoolOrString{Value: true}}},
+			TextDocumentSync: protocol.TextDocumentSyncOptions{
+				OpenClose: &openClose,
+				Change:    &change,
+				Save:      save,
+			},
+			CompletionProvider: &protocol.CompletionOptions{
+				TriggerCharacters: []string{".", "-", ":"},
+			},
+			HoverProvider:      true,
+			DefinitionProvider: true,
+			CodeActionProvider: &protocol.CodeActionOptions{
+				CodeActionKinds: []protocol.CodeActionKind{protocol.CodeActionKindQuickFix},
+			},
+			CodeLensProvider: &protocol.CodeLensOptions{
+				ResolveProvider: &codeLensResolve,
+			},
+			ExecuteCommandProvider: &protocol.ExecuteCommandOptions{
+				Commands: []string{postRenderCommand, clusterValidationCommand, "openchoreo.requiredFieldsPreview"},
+			},
+		},
+	}, nil
+}
+
+func (s *Server) DidOpen(
+	context *glsp.Context,
+	params *protocol.DidOpenTextDocumentParams,
+) error {
+	uri := params.TextDocument.URI
+	s.OpenDocument(
+		uri,
+		params.TextDocument.Text,
+		int(params.TextDocument.Version),
+	)
+
+	// Only local resources belong in the filesystem index.
+	s.reconcileClusterValidation(uri, params.TextDocument.Text)
+	if localDocumentPath(uri) != "" {
+		if err := s.indexer.UpdateFile(uri, []byte(params.TextDocument.Text)); err != nil {
+			s.notifyLog(context, protocol.MessageTypeError,
+				"indexer update failed for "+uri+": "+err.Error())
+		}
+		s.invalidatePostRenderForEdit(uri)
+	}
+
+	// The opened document's resources now exist under its declared names;
+	// other open documents may reference them.
+	s.scheduleOtherDocRevalidation(uri)
+	if path := localDocumentPath(uri); path != "" {
+		go s.triggerPreRenderSchemaValidationForPath(path)
+	}
+
+	s.publishDiagnostics(
+		context,
+		uri,
+		int(params.TextDocument.Version),
+		s.diagnosticsForCached(uri, params.TextDocument.Text),
+	)
+
+	return nil
+}
+
+func (s *Server) DidChange(
+	context *glsp.Context,
+	params *protocol.DidChangeTextDocumentParams,
+) error {
+	uri := params.TextDocument.URI
+
+	doc, err := s.applyChangesToDocument(uri, params)
+	if err != nil {
+		return err
+	}
+
+	// Update only local filesystem entries.
+	if localDocumentPath(uri) != "" {
+		if err := s.indexer.UpdateFile(uri, []byte(doc.Text)); err != nil {
+			s.notifyLog(context, protocol.MessageTypeError,
+				"indexer update failed for "+uri+": "+err.Error())
+		}
+	}
+
+	// Any edit to a file used by the last post-render run makes the whole
+	// result stale. Clear it immediately rather than waiting for a rerun.
+	s.invalidatePostRenderForEdit(uri)
+
+	// The edited document's resource names may have changed; references to
+	// them in other open documents need rechecking too, not just this one.
+	s.scheduleOtherDocRevalidation(uri)
+
+	s.scheduleDiagnostics(uri, doc.Version, doc.Text)
+
+	return nil
+}
+
+func (s *Server) DidClose(
+	context *glsp.Context,
+	params *protocol.DidCloseTextDocumentParams,
+) error {
+	uri := params.TextDocument.URI
+	path := localDocumentPath(uri)
+	closeChanged := false
+	if current := s.GetDocument(uri); current != nil {
+		if path != "" {
+			saved, err := os.ReadFile(path)
+			closeChanged = err != nil || string(saved) != current.Text
+		} else {
+			// A preview close is harmless. Discarding a validated unsaved edit is not.
+			closeChanged = !sameResourceContent(uri, current.loadedText, current.Text)
+		}
+	}
+	s.CloseDocument(uri)
+	s.cancelDiagnostics(uri)
+	s.deleteValidationEntry(uri)
+	if closeChanged {
+		s.invalidatePostRenderForClose(uri)
+	}
+	if path != "" {
+		if _, err := os.Stat(path); err != nil {
+			s.indexer.RemoveFile(uri)
+		} else {
+			s.updateIndexedFile(path)
+		}
+	}
+
+	// Closing may have removed resource names other open documents reference.
+	s.scheduleOtherDocRevalidation(uri)
+
+	s.publishDiagnostics(context, uri, 0, nil)
+	if path := localDocumentPath(uri); path != "" {
+		go s.triggerPreRenderSchemaValidationForPath(path)
+	}
+
+	return nil
+}
+
+// fileURIToPath converts a file:// URI to a local filesystem path.
+func fileURIToPath(uri string) string { return pathutil.NativePath(uri) }
+
+func (s *Server) DidSave(
+	context *glsp.Context,
+	params *protocol.DidSaveTextDocumentParams,
+) error {
+	uri := params.TextDocument.URI
+	s.markDocumentSaved(uri)
+	if path := localDocumentPath(uri); path != "" {
+		go s.triggerPreRenderSchemaValidationForPath(path)
+	}
+	return nil
+}

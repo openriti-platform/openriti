@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -257,6 +258,50 @@ func (c *Config) UseContext(params UseContextParams) error {
 // leaves such a command's flags untouched.
 const SkipContextDefaultsAnnotation = "riti.openriti.dev/skip-context-defaults"
 
+// SkipContextBootstrapAnnotation marks commands that do not need a riti context.
+// It prevents creating ~/.openriti/config or applying context defaults. An empty
+// value always skips context setup; a boolean flag name skips it only when that
+// flag is explicitly enabled on the executing command.
+//
+// This is separate from SkipContextDefaultsAnnotation:
+// - SkipContextDefaultsAnnotation skips flag defaults.
+// - SkipContextBootstrapAnnotation skips the context completely.
+//
+// Cobra does not automatically pass annotations from parent to child commands.
+// So we check the command and its parents. This makes sure both
+// `riti lint` and its subcommands skip context setup.
+const SkipContextBootstrapAnnotation = "occ.openchoreo.dev/skip-context-bootstrap"
+
+// ShouldSkipContextBootstrap checks whether the command or any of its parents
+// does not need a riti context, evaluating conditional flags on the executing command.
+//
+// We check the parent commands too, so the annotation can apply to a whole
+// group of commands, not just one command.
+//
+// cmd/riti/main.go uses this to skip EnsureContext, and ApplyContextDefaults
+// uses it to avoid trying to read a context that does not exist.
+func ShouldSkipContextBootstrap(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		flagName, ok := c.Annotations[SkipContextBootstrapAnnotation]
+		if !ok {
+			continue
+		}
+		if flagName == "" {
+			return true
+		}
+		// Flag resolves local and inherited persistent flags, including shadows.
+		flag := cmd.Flag(flagName)
+		if flag == nil || !flag.Changed || flag.Value == nil || flag.Value.Type() != "bool" {
+			continue
+		}
+		enabled, err := strconv.ParseBool(flag.Value.String())
+		if err == nil && enabled {
+			return true
+		}
+	}
+	return false
+}
+
 // ApplyContextDefaults loads the stored config and sets default flag values
 // from the current context, if not already provided.
 func ApplyContextDefaults(cmd *cobra.Command) error {
@@ -265,6 +310,11 @@ func ApplyContextDefaults(cmd *cobra.Command) error {
 		return nil
 	}
 	if _, skip := cmd.Annotations[SkipContextDefaultsAnnotation]; skip {
+		return nil
+	}
+	// A command that needs no context at all must not have defaults pulled from
+	// one either, so the stronger annotation subsumes the weaker check above.
+	if ShouldSkipContextBootstrap(cmd) {
 		return nil
 	}
 

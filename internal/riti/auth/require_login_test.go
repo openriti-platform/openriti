@@ -44,7 +44,7 @@ func oidcSecurityTransport(t *testing.T, securityEnabled bool) http.RoundTripper
 			return testutil.JSONResp(http.StatusOK, protectedResourceResponse{
 				AuthorizationServers:    []string{"http://mock-issuer"},
 				OpenRitiClients:         []clientInfo{{Name: "cli", ClientID: "cli-id", Scopes: []string{"openid"}}},
-				OpenRitiSecurityEnabled: securityEnabled,
+				OpenRitiSecurityEnabled: new(securityEnabled),
 			}), nil
 		case mockIssuerOIDCDiscovery:
 			return testutil.JSONResp(http.StatusOK, oidcProviderDiscovery{
